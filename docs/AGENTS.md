@@ -45,7 +45,7 @@ the mock cannot. The bundled engine is downloaded by `bundle`; the workflow is:
 
 ```bash
 # 1. Build content for the headless variant
-java -jar .tools/bob.jar --root "$PWD" --platform x86_64-linux \
+.tools/jdk/bin/java -jar .tools/bob.jar --root "$PWD" --platform x86_64-linux \
   --variant headless --archive --output build build
 
 # 2. bob's bundle command reads build/default, so stage the content there
@@ -53,7 +53,7 @@ rm -rf build/default && mkdir -p build/default
 find build -maxdepth 1 -mindepth 1 ! -name default -exec cp -a {} build/default/ \;
 
 # 3. Bundle and run for a few seconds
-java -jar .tools/bob.jar --root "$PWD" --platform x86_64-linux \
+.tools/jdk/bin/java -jar .tools/bob.jar --root "$PWD" --platform x86_64-linux \
   --variant headless --archive --bundle-output .tools/headless bundle
 cd .tools/headless/Magias && timeout 8s ./Magias.x86_64 > ../../../.tools/headless.log 2>&1 || true
 grep -c "ERROR:SCRIPT" ../../../.tools/headless.log   # must be 0

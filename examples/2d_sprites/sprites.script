@@ -198,16 +198,23 @@ function update(self, dt)
 	end
 end
 
+local function set_held(self, field, action)
+	if action.pressed then
+		self[field] = true
+	elseif action.released then
+		self[field] = false
+	end
+end
+
 function on_input(self, action_id, action)
-	local value = action.pressed
 	if action_id == hash("key-left") then
-		self.input_left = value
+		set_held(self, "input_left", action)
 	elseif action_id == hash("key-right") then
-		self.input_right = value
+		set_held(self, "input_right", action)
 	elseif action_id == hash("key-up") then
-		self.input_up = value
+		set_held(self, "input_up", action)
 	elseif action_id == hash("key-down") then
-		self.input_down = value
+		set_held(self, "input_down", action)
 	elseif action_id == hash("key-p") and action.pressed then
 		self.paused = not self.paused
 		for _, emitter in ipairs(self.emitters) do

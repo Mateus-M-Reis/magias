@@ -308,7 +308,7 @@ The suite runs against a small Defold mock and covers 2D/3D movement, angles, sh
 The whole project also builds headlessly with Defold 1.14's `bob` (used during development):
 
 ```bash
-java -jar bob.jar --root . --platform x86_64-linux --variant debug --archive --output build build
+.tools/jdk/bin/java -jar .tools/bob.jar --root . --platform x86_64-linux --variant debug --archive --output build build
 ```
 
 ---
@@ -335,6 +335,6 @@ See `docs/README.md` and `docs/AGENTS.md` for the offline documentation and agen
 
 ## License
 
-MIT. See `License.md`.
+MIT. See `License.md` and `THIRD_PARTY_NOTICES.md`.
 
 Magias is inspired by and derived from **Acid Rain** by AppRobo Games (MIT). The cube glTF is derived from Defold's built-in `cube.gltf` (Defold License 1.0). The render script is based on Defold's `default.render_script` (Defold License 1.0).
