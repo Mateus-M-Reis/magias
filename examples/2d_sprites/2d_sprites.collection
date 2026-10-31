@@ -1,0 +1,47 @@
+name: "2d_sprites"
+scale_along_z: 0
+embedded_instances {
+  id: "go"
+  data: "components {\n"
+  "  id: \"script\"\n"
+  "  component: \"/examples/2d_sprites/sprites.script\"\n"
+  "}\n"
+  "embedded_components {\n"
+  "  id: \"factory_star\"\n"
+  "  type: \"factory\"\n"
+  "  data: \"prototype: \\\"/particles/star_kinematic.go\\\"\\n"
+  "load_dynamically: false\\n"
+  "\"\n"
+  "}\n"
+  "embedded_components {\n"
+  "  id: \"factory_emoji\"\n"
+  "  type: \"factory\"\n"
+  "  data: \"prototype: \\\"/particles/emoji.go\\\"\\n"
+  "load_dynamically: false\\n"
+  "\"\n"
+  "}\n"
+  "embedded_components {\n"
+  "  id: \"factory_blob\"\n"
+  "  type: \"factory\"\n"
+  "  data: \"prototype: \\\"/particles/blob_large.go\\\"\\n"
+  "load_dynamically: false\\n"
+  "\"\n"
+  "}\n"
+  ""
+  position {
+    x: 480.0
+    y: 190.0
+    z: 0.0
+  }
+  rotation {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 1.0
+  }
+  scale3 {
+    x: 1.0
+    y: 1.0
+    z: 1.0
+  }
+}

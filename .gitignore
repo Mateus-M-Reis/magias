@@ -9,3 +9,7 @@ Thumbs.db
 .cproject
 builtins
 *.code-workspace
+# Local tooling and research cache
+/.tools/
+/.cache*
+/build/

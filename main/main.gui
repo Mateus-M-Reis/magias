@@ -1,7 +1,7 @@
-script: ""
+script: "/main/main.gui_script"
 fonts {
   name: "system_font"
-  font: "/builtins/fonts/system_font.font"
+  font: "/builtins/fonts/default.font"
 }
 background_color {
   x: 0.0
@@ -12,7 +12,7 @@ background_color {
 nodes {
   position {
     x: 480.0
-    y: 624.0
+    y: 612.0
     z: 0.0
     w: 1.0
   }
@@ -29,20 +29,20 @@ nodes {
     w: 1.0
   }
   size {
-    x: 200.0
-    y: 100.0
+    x: 900.0
+    y: 48.0
     z: 0.0
     w: 1.0
   }
   color {
-    x: 0.6
-    y: 0.0
-    z: 0.0
+    x: 0.55
+    y: 0.9
+    z: 1.0
     w: 1.0
   }
   type: TYPE_TEXT
   blend_mode: BLEND_MODE_ALPHA
-  text: " SPACE TOGGLE DEFAULT/ADVANCED EXAMPLES - ENTER TOGGLE PHYSICS DEBUG"
+  text: "SPACE: switch demo    |    3D cubes: drag to orbit, wheel to zoom, P to pause"
   font: "system_font"
   id: "text"
   xanchor: XANCHOR_NONE

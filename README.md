@@ -1,301 +1,340 @@
-# Acid Rain
+# Magias
 
-**A single file pure Lua particle system for Defold.**
+**A 2D and 3D particle system for Defold, inspired by Acid Rain.**
 
-**Acid Rain uses Factories and Game objects for particle creation. This allows the use of Flip book animation (in/life/out and multipe sprites per emitter), per frame/easing/physics movement, in/out easing and collision objects!**
+Magias spawns particles from Defold factories, so every particle is a real game object that can use a model, sprite, mesh, flipbook animation, material or collision object. It keeps Acid Rain's emitter/movement model, adds full 3D transforms, vector movement, object pooling, deterministic seeds, custom easing and a default **cube** particle setup.
 
----
+```lua
+local magias = require("magias.magias")
 
-# Installation
-
-Simpy download **acidrain.lua** and add it to your project. Then include it in any script you wish to use it to create emitters (standard Lua stuff).
-
-```
-local acidrain = require('acidrain')
-```
-
-# Usage
-```
 function init(self)
-	self.emitter = acidrain.create({
-		factory = {
-			url = "/go#factory",
-			sprite_id = "sprite",
-		},
-	})
-	self.emitter.start()
+    self.emitter = magias.create({
+        mode = "3d",
+        factory = { url = "/cube_factory#factory", component_id = "model" },
+        emitter = { type = "sphere", radius = 0.2, max_particles = 96 },
+        particle = { emit_qty = 2, emit_delay = 0.05, time_life = 1.2 },
+        movement = {
+            type = "direction",
+            direction = { vmath.vector3(0, 1, 0) },
+            spread = 45,
+            speed = { { 1, 3 } },
+            gravity = vmath.vector3(0, -2, 0),
+        },
+    })
+    self.emitter:start()
 end
 
 function update(self, dt)
-	self.emitter.update(dt)
+    self.emitter:update(dt)
+end
+
+function final(self)
+    self.emitter:clean()
 end
 ```
 
-This will create and start an emitter with default parameters. Minimally you need to specify:
-* The URL of a Factory component to spawn particles
-* The Id (Not URL) of a sprite component contained in the Game object (prototype) used in the above Factory
+Run the project and press `SPACE` to switch between the 3D cube demo and the 2D sprite demo.
 
+---
 
-# Acid Rain API
+## Features
 
-*Don't be put off by the amount of parameters. Start with the above example and add parameters as required.  It's much easier than it looks! There's lots of examples in the example project and also a minimal example project with a single default emitter.*
+- **2D and 3D modes with one API.** 2D keeps Acid Rain's angle convention; 3D uses `vmath.vector3` directions, gravity, targets and quaternion rotation.
+- **Cubes by default.** `magias/assets/` contains a cube glTF, a tinted material, a model prototype and a ready-made factory game object.
+- **Sprites, models and meshes**, including sprite flipbooks and model animations for the in/life/out phases.
+- **Emitter shapes:** point, line, box/rectangle, box edge, sphere, sphere surface, ellipsoid/ellipse, ellipse edge/circle and cone.
+- **Movement:** direction + spread, 2D angles, angle sequences, to/from target, custom per-frame Lua functions, gravity, acceleration, drag, spin and rotate-to-direction.
+- **Update methods:** per-frame integration, eased transition to a destination, and 2D Box2D physics.
+- **Object pooling** (on by default): dead particles are reused instead of spawned and deleted every burst.
+- **Deterministic emitters:** set `emitter.seed` to reproduce a particle sequence.
+- **All Defold easings in pure Lua**, by name or `go.EASING_*` constant, plus custom sample tables. The curves are generated from Defold's own easing data, so they match `go.animate()`.
+- **No `go.animate` dependency for particles**, so pooled objects reset cleanly and lifetimes are frame-rate independent.
 
-## Functions
+---
 
-### acidrain.create(config)
-Create an Acid Rain emitter instance. **The emitter will spawn particles relative to the position of the Game object containing the script which creates the emitter.**
+## Installation
 
-#### PARAMETERS
+1. Copy the `magias/` folder into your project (Lua modules, shaders, materials, cube glTF, prototypes).
+2. Create a factory for the particle prototype. For the default cube, add an instance of `magias/assets/cube_factory.go` to your collection and id it `cube_factory`, or embed a factory component with prototype `/magias/assets/cube.go`.
+3. Choose a renderer:
+   - **Opaque particles / built-in renderer:** use a prototype whose material has the `model` tag, for example `magias/assets/cube_solid.go`. Alpha blending is not available, but it works with the built-in renderer.
+   - **Glowing/transparent particles:** use the default `cube.go` (tag `magias`) and the included renderer. `magias/render/magias.render` and `magias/render/magias.render_script` are Defold's default render script plus a blended `magias` pass. Set **game.project → bootstrap → render** to `/magias/render/magias.renderc`.
+4. Require the module:
 
-* `config` **[table]**
-  * `factory` **[table]** - Table of factory parameters (REQUIRED)
-    * `factory_url` **[hash]** - URL of a Factory component to spawn particles (REQUIRED)
-	* `sprite_id` **[hash]** - The Id (Not URL) of a sprite component contained in the Game object (prototype) used in the above Factory (REQUIRED)
-	* `collisionobject_id` **[hash]** - The Id (Not URL) of a collision object contained in the Game object (prototype) used in the above Factory (OPTIONAL)
-  * `emitter` **[table]** - Table of emitter parameters (OPTIONAL)
-    * `update_method` **[hash]** - How the emitter should update particles `per_frame`, `transition`, `physics` (SEE BELOW)
-	* `type` **[hash]** - Emitter shape `point`, `rectangle`, `ellipse`, `rectangle_edge`, `ellipse_edge`
-	* `width` **[number]** - Emitter width in pixels
-	* `height` **[number]** - Emitter height in pixels
-	* `offset_x` **[number]** - X offset in pixels relative to the containing Game object
-	* `offset_y` **[number]** - Y offset in pixels relative to the containing Game object
-	* `max_particles` **[number]** - Max number of particles allowed on screen
-	* `parent_space` **[boolean]** - `true` Occupy the geometric space of the containing Game object, `false` Occupy world space
-  * `particle` **[table]** - Table of particle parameters (OPTIONAL)
-    * `color` **[table]** - Table containing one or more `vmath.vector3` RGB values
-	* `emit_qty` **[number]** - Number of particles to emit per emission
-	* `emit_delay` **[number]** - Time in seconds between emissions
-	* `emit_repeat` **[number]** - Number of emissions to perform, `0` for unlimited
-	* `time_in` **[number]** - Time in seconds to ease in
-	* `time_life` **[number]** - Life time in seconds
-	* `time_out` **[number]** - Time is seconds to ease out
-	* `alpha_in` **[number]** - Start particle alpha - transitions to `alpha_life` over `time_in`
-	* `alpha_life` **[number]** - Life particle alpha - constant for duration of `time_life`
-	* `alpha_out` **[number]** - End particle alpha - transitions from `alpha_life` over `time_out`
-	* `alpha_in_easing` **[hash]** - Alpha in easing method, for example `go.EASING_LINEAR`
-	* `alpha_out_easing` **[hash]** - Alpha out easing method
-	* `scale_in` **[vmath.vector3]** - Start particle scale - transitions to `scale_life` over `time_in`
-	* `scale_life` **[vmath.vector3]** - Life particle scale - constant for duration of `time_life`
-	* `scale_out` **[vmath.vector3]** - End particle scale - transitions from `scale_life` over `time_out`
-	* `scale_in_easing` **[hash]** - Scale in easing method, for example `go.EASING_LINEAR`
-	* `scale_out_easing` **[hash]** - Scale out easing method, for example `go.EASING_LINEAR`
-	* `animation_in` **[table]** - Table containing one or more Animation Id's to play during `time_in`
-	* `animation_life` **[table]** - Table containing one or more Animation Id's to play during `time_life`
-	* `animation_out` **[table]** - Table containing one or more Animation Id's to play during `time_out`
-  * `movement` **[table]** - Table of movement parameters (OPTIONAL)
-    * `type` **[hash]** - `none`, `angle`, `angle_seq`, `to_target`, `from_target`, `custom_func`
-	* `custom_func` **[function]** - Move particles using a custom function (See Custom Function section)
-	* `angle` **[table]** - Table containing one or more angles to emit on (See below)
-	* `angle_increment` **[number]** - Increment select value from `angle` table by amount
-	* `angle_bounce` **[boolean]** - Bounce up and down the `angle` table
-	* `rotate_to_direction` **[boolean]** - Rotate particles to orient to direction of travel
-	* `velocity` **[table]** - Table containing one or more emit velocities (See below)
-	* `velocity_adjust_x` **[number]** - Multiply X velocity by amount each frame
-	* `velocity_adjust_y` **[number]** - Multiply Y velocity by amount each frame
-	* `gravity_x` **[number]** - Add amount to X velocity each frame
-	* `gravity_y` **[number]** - Add amount to Y velocity each frame
-	* `target_position_x` **[number]** - Particle target X position
-	* `target_position_y` **[number]** - Particle target Y position
-	* `transition_overrun` **[number]** - Amount to over run particle target positions in seconds
-
-#### UPDATE METHODS PARAMETER
-Acid Rain emitters can use one of three methods to update particle positions over the lifetime of a particle using the `update_method` parameter. These are:
-* `per_frame` - Particle position is calculated on a frame by frame basis, this is the default method
-* `transition` - Start and destination positions are calculated for each particle then particle position is updated using Defolds easing functions
-* `physics` - Angle and force are calculated and applied to each particle on creation then particle position is updated by Defolds Physics System (Game objects require Dynamic collision objects)
-
-#### COLLISION OBJECTS
-Collision objects can be added to any Factory Game objects used for particle creation regardless of update method but only the `physics` update method should us Dynamic objects. `per_frame` and `transition` update methods would normally use Kinematic objects.
-
-#### ADDITIONAL PARAMETER INFO
-* Tables with multiple values - Acid Rain will randomly choose a different value for each emit
-* The `angle` and `velocity` parameter tables can be formatted as follows
-  * `{1}` - Single value - **1**
-  * `{1, 5, 10}` - Multiple individual values - **1, 5 and 10**
-  * `{{5, 10}}` - Multiple between values - **5, 6, 7, 8, 9, 10**
-  * `{1, 2, {5, 10}}` - Combination of values - **1, 2, 5, 6, 7, 8, 9, 10**
-
-#### CUSTOM FUNCTION PARAMETER
-Normally Acid Rain will calculate the x and y velocities for each particle on a frame by frame basis. Particle movement can also be calculated using a custom function.
-
-
-The custom function should define and return a table `M = {}` with an `M.update()` function that Acid Rain will call once per particle per frame.
-
+```lua
+local magias = require("magias.magias")
 ```
--- Blank custom function template
-function()
-	-- Define local vars here
 
-	local M = {}
-	M.update = function(velocity, angle, velocity_adjust_x, velocity_adjust_y, gravity_x, gravity_y)
-		-- Calculate velocites here
+> Materials are drawn by tag through render predicates. Cube particles use the `magias` tag so they can be alpha blended without changing how your opaque models are rendered. If you already have a custom renderer, add a `"magias"` predicate and draw it after the opaque pass with blending on and depth writes off.
 
-		return velocity_x, velocity_y
-	end
-	return M
+### 3D camera
+
+Defold's renderer supports camera components; add a **perspective camera** and it takes over the world view automatically. The 3D example includes an orbit-camera script. For 2D games with cube particles, use an orthographic camera or no camera. The included renderer widens the default orthographic near/far range to `-1000..1000` so cube depth is not clipped.
+
+---
+
+## Quick start
+
+### Default cubes (3D)
+
+```lua
+local magias = require("magias.magias")
+
+function init(self)
+    self.emitter = magias.create({
+        factory = {
+            url = "/cube_factory#factory",
+            component_id = "model",   -- model component inside cube.go
+        },
+    })
+    self.emitter:start()
+end
+
+function update(self, dt)
+    self.emitter:update(dt)
 end
 ```
 
-The following parameters from your emitter will be passed to `M.update()` each frame - `velocity`, `angle`, `velocity_adjust_x`, `velocity_adjust_y`, `gravity_x`, `gravity_y`
+With no other options this emits a 3D cube fountain relative to the calling game object, using the mode-dependent defaults below.
 
-`M.update()` should then calculate and return `velocity_x` and `velocity_y`
+### 2D sprites
 
-
-Also see the **Default Values** section below. The default function exactly replicates the standard `per_frame` velocity calculations done by Acid Rain.
-
-### acidrain.update(dt)
-Update the emitter. This should be called every frame to update active and remove inactive particles.
-
-#### PARAMETERS
-
-* `dt` **[number]** - Delta time
-
-### acidrain.emit()
-Perform a single emission. This will be however many particles are set in the `emit_qty` parameter.
-
-### acidrain.start()
-Start the emitter. The emitter will continue until the `emit_repeat` parameter is reached.
-
-### acidrain.stop()
-Stop the emitter. Particles already emitted will continue normally until the end of their life. Use `acidrain.clean()` immediately after if you also want to remove particles.
-
-### acidrain.clean()
-Immediately remove all active particles. This will not stop the emitter which will continue to spawn new particles.
-
-### acidrain.calculate_angles()
-Recalculate the emitter angles table after changing the `angle` parameter (See Modifying emitters below)
-
-### acidrain.calculate_velocities()
-Recalculate the emitter velocities table after changing the `velocity` parameter (See Modifying emitters below)
-
-### acidrain.iterate()
-Iterate over existing particles (See Modifying emitters below)
-
-```
-for particle in self.emitter.iterate() do
-	-- Do something to each particle
-end
-```
-
-# Modifying emitters
-
-Both emitters and particle parameters can be modified in real time with the exception of the `factory = {}` parameter table.
-
-**To modify emitter settings for new particles:**
-
-```
--- emitter_name.parameter = x
-
-self.emitter.emitter.width = 100
-self.emitter.particle.emit_qty = 8
-self.emitter.movement.angle = {90)
-self.emitter.movement.velocity = {120}
-```
-
-*Note: Emitter angles and velocities are pre-calculated for efficiency. Any changes to the `angle` and `velocity` parameters will require recalculation using the following functions respectively before changes will take effect:*
-
-```
-acidrain.calculate_angles()
-acidrain.calculate_velocities()
-```
-
-**To modify already spawned particles:**
-
-```
-for particle in self.emitter.iterate() do
-	-- Do something to each particle, the following properties are available
-		-- particle.velocity - Use particle.calculate_velocites() after changing
-		-- particle.angle - Use particle.calculate_velocites() after changing
-		-- particle.active
-		-- particle.go_url
-		-- particle.sprite_url
-		-- particle.collision_url
-		-- particle.game_object
-
-	-- Example (Tint the particle red)
-	local cur_color = go.get(particle.sprite_url, "tint")
-	go.set(particle.sprite_url, "tint", vmath.vector4(1, 0, 0, cur_color.w))
-
-	-- Example (Immediately delete the particle)
-	particle.active = false
-end
-```
-
-# Default values
-
-An example of creating an emitter with all the default values for reference.
-```
-self.emitter = acidrain.create({
-	factory = {
-		url = false,
-		sprite_id = false,
-		collisionobject_id = false
-	},
-	emitter = {
-		type = "point"
-		width = 32,
-		height = 32,
-		offset_x = 0,
-		offset_y = 0,
-		max_particles = 32,
-		parent_space = false
-	},
-	particle = {
-		color = {vmath.vector3(1, 1, 1)},
-		emit_qty = 1,
-		emit_delay = 0.5,
-		emit_repeat = 0,
-		alpha_in = 0,
-		alpha_life = 1,
-		alpha_out = 0,
-		alpha_in_easing = go.EASING_LINEAR,
-		alpha_out_easing = go.EASING_LINEAR,
-		time_in = 0.5,
-		time_life = 1,
-		time_out = 0.5,
-		scale_in = vmath.vector3(1, 1, 1),
-		scale_life = vmath.vector3(1, 1, 1),
-		scale_out = vmath.vector3(1, 1, 1),
-		scale_in_easing = go.EASING_LINEAR,
-		scale_out_easing = go.EASING_LINEAR,
-		animation_in = false,
-		animation_life = false,
-		animation_out = false,
-	},
-	movement = {
-		type = "angle",
-		custom_func =
-			function()
-				local math_sin, math_cos, math_rad = math.sin, math.cos, math.rad
-				local velocity_adjust_inc_x, velocity_adjust_inc_y = 1, 1
-				local gravity_inc_x, gravity_inc_y = 1, 1
-
-				local M = {}
-				M.update = function(velocity, angle, velocity_adjust_x, velocity_adjust_y, gravity_x, gravity_y)
-					velocity_adjust_inc_x = velocity_adjust_inc_x * velocity_adjust_x
-					velocity_adjust_inc_y = velocity_adjust_inc_y * velocity_adjust_y
-					gravity_inc_x = gravity_inc_x + gravity_x
-					gravity_inc_y = gravity_inc_y + gravity_y
-
-					velocity_x = velocity * math_cos(-math_rad(angle)) * velocity_adjust_inc_x + gravity_inc_x
-					velocity_y = velocity * math_sin(-math_rad(angle)) * velocity_adjust_inc_y + gravity_inc_y
-
-					return velocity_x, velocity_y
-				end
-				return M
-			end,
-		angle = {270},
-		angle_increment = 10,
-		angle_bounce = false,
-		rotate_to_direction = false,
-		velocity = {100},
-		velocity_adjust_x = 1,
-		velocity_adjust_y = 1,
-		gravity_x = 0,
-		gravity_y = 0,
-		target_position_x = 0,
-		target_position_y = 0,
-		transition_overrun = 0,
-	}
+```lua
+self.emitter = magias.create({
+    mode = "2d",
+    factory = {
+        url = "/go#factory_star",
+        component_id = "sprite",
+        type = "sprite",
+    },
+    movement = { type = "angle", angle = { 270 }, speed = { 120 } },
 })
 ```
+
+2D sprite particles work with Defold's built-in renderer; the Magias renderer is only needed for the `magias` material tag.
+
+---
+
+## API
+
+### `magias.create(config)`
+
+Creates an emitter relative to the game object that owns the calling script. The returned object supports dot and colon calls: `emitter.start()` and `emitter:start()` are equivalent.
+
+#### Factory config (required)
+
+| Key | Type | Description |
+| --- | --- | --- |
+| `factory.url` | `string`/`hash` | URL of the factory component. A plain string is accepted as `config.factory` too. |
+| `factory.component_id` | `string`/`hash` | Id of the sprite/model/mesh component inside the prototype. `sprite_id` is an alias. |
+| `factory.type` | `string` | `"model"` (default), `"sprite"` or `"mesh"`. Sprites are 2D-only. |
+| `factory.collisionobject_id` | `string`/`hash` | Optional collision object id for the 2D physics method. |
+
+#### Top-level config
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `mode` | inferred | `"2d"` or `"3d"`. Inferred from `factory.type`: sprite → 2D, model/mesh → 3D. |
+| `update_method` | `"per_frame"` | `"per_frame"`, `"transition"` or `"physics"` (2D only). |
+| `pool` | `true` | Reuse dead game objects. Prototypes should not contain scripts. |
+| `emitter.seed` | time-based | Deterministic random seed for this emitter. |
+
+### Emitter config
+
+| Key | Default 2D / 3D | Description |
+| --- | --- | --- |
+| `type` / `shape` | `"point"` | Emitter shape. |
+| `size` | `(32,32,0)` / `(1,1,1)` | Box/ellipsoid size. `width`, `height`, `depth` are aliases. |
+| `radius`, `radius_x/y/z`, `height` | size-based | Shape dimensions. |
+| `offset` | `(0,0,0)` | Offset from the emitter GO. `offset_x/y/z` are aliases. |
+| `max_particles` | `64` | Maximum live particles for this emitter. |
+| `space` | `"world"` | `"world"` or `"parent"`. `parent_space = true` is an alias. |
+| `orient` | `false` / `true` | Rotate offsets, directions and targets by the emitter GO's rotation. |
+| `z_sort` | `true` / `false` | Add a tiny z offset to 2D particles for stable draw order. |
+
+Shapes: `point`, `line`, `box`/`rectangle`/`cube`, `box_edge`/`rectangle_edge`, `sphere`, `sphere_surface`/`sphere_edge`, `ellipsoid`/`ellipse`, `ellipsoid_surface`/`ellipse_edge`/`circle`, `cone`. In 2D, `rectangle_edge` samples the rectangle perimeter.
+
+### Particle config
+
+| Key | Default 2D / 3D | Description |
+| --- | --- | --- |
+| `emit_qty` | `1` / `2` | Particles per burst. |
+| `emit_delay` | `0.2` / `0.1` | Seconds between bursts. |
+| `emit_repeat` | `0` | Number of bursts; `0` = unlimited. `start()` emits the first burst immediately. |
+| `time_in`, `time_life`, `time_out` | mode-dependent | Fade/scale-in, full-alpha life, fade/scale-out. `lifetime` is an alias for `time_life`. |
+| `alpha_in`, `alpha_life`, `alpha_out` | `0`, `1`, `0` | Alpha at each phase. |
+| `scale_in`, `scale_life`, `scale_out` | mode-dependent | `vector3` scale at each phase. Numbers become uniform vectors. |
+| `color` | orange / cyan | A color or list of colors (`vector3`/`vector4`); one is chosen per particle. |
+| `color_life`, `color_out` | color-based | Optional color gradient through the phases. |
+| `easing` | `"linear"` | Default easing. |
+| `alpha_in_easing`, `alpha_out_easing`, `scale_in_easing`, `scale_out_easing`, `color_in_easing`, `color_out_easing` | `easing` | Per-property overrides. |
+| `time_in_easing` | — | Sets all in-phase easings. |
+| `rotation` | `(0,0,0)` | Initial Euler rotation in degrees. |
+| `spin` | `(0,0,0)` | Euler degrees per second. 2D uses `spin.z`. |
+| `animation_in`, `animation_life`, `animation_out` | — | Sprite flipbooks or model animations per phase. |
+| `animation_playback` | `go.PLAYBACK_LOOP_FORWARD` | Playback passed to `model.play_anim`. |
+| `tint_property` | `"tint"` | Component property for color/alpha. |
+| `physics_force_scale` | `1` | Force multiplier in physics mode. |
+
+`scale_in` / `scale_life` / `scale_out` default to `(8,8,8)`, `(24,24,24)`, `(0,0,0)` in 2D and `(0.04)`, `(0.22)`, `(0)` in 3D.
+
+### Movement config
+
+| Key | Default 2D / 3D | Description |
+| --- | --- | --- |
+| `type` | `"angle"` / `"direction"` | `none`, `direction`, `angle`, `angle_seq`, `to_target`, `from_target`, `custom_func`. |
+| `direction` | `{(0,1,0)}` | A `vector3` or list of directions. |
+| `angle` | `{270}` | 2D degrees: `0` right, `90` down, `270` up (Acid Rain convention). |
+| `speed` | `{80}` / `{1.5}` | Units per second. A list or `{{min, max}}`. `velocity` is an alias. |
+| `spread` | `0` / `35` | Cone half-angle in degrees. `180` gives a full sphere. |
+| `gravity` | `(0,0,0)` / `(0,-0.3,0)` | Acceleration in units/s². `gravity_x/y/z` are aliases. |
+| `acceleration` | `(0,0,0)` | Constant acceleration. |
+| `drag` | `0` / `0.1` | Exponential damping: velocity is multiplied by `exp(-drag * dt)`. |
+| `rotate_to_direction` | `false` | Orient particles to their travel direction. |
+| `target`, `target_space` | `(0,0,0)`, `"local"` | Target for to/from-target; local is relative to the emitter GO. `target_position_x/y/z` are aliases. |
+| `angle_increment`, `angle_bounce` | `10`, `false` | Angle sequence behaviour. |
+| `easing` | `"linear"` | Transition easing. `movement_easing` is an alias. |
+| `transition_overrun` | `0` | Extra seconds added to the transition duration. |
+
+#### Custom movement functions
+
+`custom_func` runs every frame in per-frame mode (once at spawn in transition mode). It receives a context table and returns a velocity `vector3` (or `nil` to keep the current velocity):
+
+```lua
+movement = {
+    type = "custom_func",
+    speed = { 0 },
+    custom_func = function(ctx)
+        -- ctx.position, ctx.velocity, ctx.initial_velocity, ctx.age,
+        -- ctx.lifetime, ctx.direction, ctx.index, ctx.particle,
+        -- ctx.emitter, ctx.random()
+        local p = ctx.position
+        return vmath.vector3(-p.z, 0, p.x) * 0.8
+    end,
+}
+```
+
+### Easing
+
+Use a Defold constant (`go.EASING_INOUTSINE`) or a lowercase name (`"in_out_sine"`, `"out_back"`, ...). `magias.easing.names()` returns the full list. Custom curves are evenly spaced sample tables:
+
+```lua
+easing = { 0, 0.2, 1, 0.8, 1 }
+```
+
+### Update methods
+
+- `per_frame` (default): velocity integration with gravity, acceleration and drag. Trapezoidal integration keeps constant acceleration frame-rate independent.
+- `transition`: the destination is calculated at spawn and the position is eased over the lifetime. Gravity is ignored.
+- `physics`: 2D only. Sends `apply_force` to the prototype's collision object; provide a dynamic collision object and `factory.collisionobject_id`. Force depends on mass, so tune `physics_force_scale`.
+
+### Emitter methods
+
+| Method | Description |
+| --- | --- |
+| `emitter:start()` | Restarts emission and emits one burst immediately. |
+| `emitter:stop()` | Stops future bursts; live particles keep updating. |
+| `emitter:pause()` | Pauses emission without resetting burst counters. |
+| `emitter:resume()` | Resumes emission. |
+| `emitter:is_running()` | True when running and not paused. |
+| `emitter:emit(qty)` | Manual burst (defaults to `emit_qty`), respects `max_particles`. |
+| `emitter:update(dt)` | Advances emission, movement and visuals. Call once per frame. |
+| `emitter:count()` | Live particle count. |
+| `emitter:iterate()` | Iterator over live particle tables (treat as read-only). |
+| `emitter:clean()` / `destroy()` | Stops and deletes active and pooled particles. Call from `final()`. |
+
+### Pooling
+
+When a particle dies its game object is parked far away, scaled down, made transparent and its collision object is disabled. The next spawn reuses it. Prototypes should be visual-only; use `pool = false` if your prototype has a custom script that assumes a short lifecycle.
+
+---
+
+## Defaults at a glance
+
+| Setting | 2D | 3D |
+| --- | --- | --- |
+| Component inference | sprite → 2D | model/mesh → 3D |
+| Emitter shape | point | point |
+| Max particles | 64 | 64 |
+| Burst | 1 every 0.2 s | 2 every 0.1 s |
+| Lifetime | 0.2 in / 1.0 life / 0.3 out | 0.15 / 1.0 / 0.35 |
+| Scale | 8 → 24 → 0 | 0.04 → 0.22 → 0 |
+| Movement | angle 270, speed 80 | up, spread 35°, speed 1.5 |
+| Gravity | none | `(0, -0.3, 0)` |
+| Drag | 0 | 0.1 |
+
+---
+
+## Migration from Acid Rain
+
+Magias keeps most config names but is not a drop-in replacement:
+
+1. Require `magias.magias` instead of `acidrain.acidrain`.
+2. `factory.url` + `factory.component_id` are the new names; `sprite_id` is accepted.
+3. Set `factory.type = "sprite"` for sprite prototypes; `"model"` is the default.
+4. `mode = "2d"` is inferred for sprites (when using a table factory config).
+5. `velocity` is accepted as an alias for `speed`, but means units per second now.
+6. `gravity_x/y/z` are accelerations per second squared, not per-frame nudges.
+7. Movement uses trapezoidal integration and a real `drag` coefficient.
+8. `custom_func` receives a context table and returns a velocity vector; the old object-with-update style is gone.
+9. 2D angles keep Acid Rain's convention: 0 right, 90 down, 270 up.
+10. Emitters support both `emitter.start()` and `emitter:start()`. Pooling is on by default.
+
+---
+
+## Examples
+
+- `examples/3d_cubes/` — four cube emitters (fountain, wire cube, vortex, pedestal fountain) and a perspective orbit camera.
+- `examples/2d_sprites/` — star fountain, rectangle-edge angle sequence, flipbook emoji and additive blob flame.
+- `main/` — boot collection and menu.
+
+Controls:
+
+- **Space** — switch between 2D and 3D demos.
+- **3D:** drag to orbit, wheel to zoom, `P` to pause.
+- **2D:** arrow keys move the emitter, `P` to pause.
+
+---
+
+## Tests
+
+```bash
+lua tests/run.lua
+luajit tests/run.lua
+```
+
+The suite runs against a small Defold mock and covers 2D/3D movement, angles, shapes, lifetime phases, pooling, easing, animations, determinism and validation.
+
+The whole project also builds headlessly with Defold 1.14's `bob` (used during development):
+
+```bash
+java -jar bob.jar --root . --platform x86_64-linux --variant debug --archive --output build build
+```
+
+---
+
+## Repository layout
+
+```
+magias/
+  magias.lua            -- emitter and particle runtime
+  easing.lua            -- easing resolver and sampler
+  easing_lookup.lua     -- generated Defold easing curves
+  assets/               -- cube glTF, shaders, materials, prototypes, factory
+  render/               -- render resource/script with the "magias" predicate
+examples/               -- 3D cube and 2D sprite demos
+main/                   -- boot collection and menu
+docs/defold/            -- offline copy of Defold 1.14 documentation for agents
+tests/                  -- headless Lua tests and Defold mock
+tools/                  -- doc downloader/splitter and easing generator
+```
+
+See `docs/README.md` and `docs/AGENTS.md` for the offline documentation and agent workflow.
+
+---
+
+## License
+
+MIT. See `License.md`.
+
+Magias is inspired by and derived from **Acid Rain** by AppRobo Games (MIT). The cube glTF is derived from Defold's built-in `cube.gltf` (Defold License 1.0). The render script is based on Defold's `default.render_script` (Defold License 1.0).

@@ -1,0 +1,183 @@
+-- Magias 3D example: four cube emitters using the same factory and prototype.
+
+local magias = require("magias.magias")
+local v3 = vmath.vector3
+
+local function make_emitters(self)
+	local factory = {
+		url = "/go#factory",
+		component_id = "model",
+		type = "model",
+	}
+
+	self.emitters = {
+		-- Central fountain: randomized upward cone with gravity and spin.
+		magias.create({
+			mode = "3d",
+			factory = factory,
+			emitter = { type = "sphere", radius = 0.12, max_particles = 90, seed = 101 },
+			particle = {
+				emit_qty = 3,
+				emit_delay = 0.05,
+				time_in = 0.12,
+				time_life = 1.1,
+				time_out = 0.4,
+				alpha_in = 0,
+				alpha_life = 1,
+				alpha_out = 0,
+				scale_in = v3(0.03, 0.03, 0.03),
+				scale_life = v3(0.12, 0.12, 0.12),
+				scale_out = v3(0.01, 0.01, 0.01),
+				scale_in_easing = "out_back",
+				alpha_in_easing = "out_quad",
+				color = v3(0.2, 0.85, 1.0),
+				spin = v3(30, 120, 0),
+			},
+			movement = {
+				type = "direction",
+				direction = { v3(0, 1, 0) },
+				spread = 55,
+				speed = { { 0.5, 1.9 } },
+				gravity = v3(0, -1.4, 0),
+				drag = 0.45,
+			},
+			pool = true,
+		}),
+
+		-- Wire cube made of cubes that pulse around the edges.
+		magias.create({
+			mode = "3d",
+			factory = factory,
+			emitter = { type = "box_edge", size = v3(3, 3, 3), max_particles = 50, seed = 202 },
+			particle = {
+				emit_qty = 2,
+				emit_delay = 0.08,
+				time_in = 0.25,
+				time_life = 0.6,
+				time_out = 0.5,
+				alpha_in = 0,
+				alpha_life = 0.95,
+				alpha_out = 0,
+				scale_in = v3(0.015, 0.015, 0.015),
+				scale_life = v3(0.08, 0.08, 0.08),
+				scale_out = v3(0, 0, 0),
+				scale_in_easing = "out_quad",
+				color = v3(1.0, 0.55, 0.15),
+				spin = v3(0, 200, 0),
+			},
+			movement = { type = "none" },
+			pool = true,
+		}),
+
+		-- Vortex: custom velocity function in full 3D.
+		magias.create({
+			mode = "3d",
+			factory = factory,
+			emitter = { type = "sphere", radius = 1.4, max_particles = 70, seed = 303 },
+			particle = {
+				emit_qty = 2,
+				emit_delay = 0.06,
+				time_in = 0.2,
+				time_life = 2.0,
+				time_out = 0.5,
+				alpha_in = 0,
+				alpha_life = 0.8,
+				alpha_out = 0,
+				scale_in = v3(0.02, 0.02, 0.02),
+				scale_life = v3(0.07, 0.07, 0.07),
+				scale_out = v3(0, 0, 0),
+				color = v3(0.85, 0.25, 1.0),
+				spin = v3(0, 300, 0),
+			},
+			movement = {
+				type = "custom_func",
+				speed = { 0 },
+				custom_func = function(ctx)
+					local p = ctx.position
+					local tangent = v3(-p.z, 0, p.x)
+					local len = vmath.length(tangent)
+					if len > 0.001 then
+						tangent = tangent / len
+					else
+						tangent = v3(1, 0, 0)
+					end
+					local lift = 0.25 + 0.15 * math.sin(ctx.age * 3.0)
+					return tangent * 0.8 + v3(0, lift, 0)
+				end,
+			},
+			pool = true,
+		}),
+
+		-- Fountain rising from the pedestal, with stronger gravity.
+		magias.create({
+			mode = "3d",
+			factory = factory,
+			emitter = {
+				type = "box",
+				size = v3(0.5, 0, 0.5),
+				offset = v3(0, -1.35, 0),
+				max_particles = 80,
+				seed = 404,
+			},
+			particle = {
+				emit_qty = 2,
+				emit_delay = 0.05,
+				time_in = 0.1,
+				time_life = 1.3,
+				time_out = 0.4,
+				alpha_in = 0,
+				alpha_life = 1,
+				alpha_out = 0,
+				scale_in = v3(0.03, 0.03, 0.03),
+				scale_life = v3(0.1, 0.1, 0.1),
+				scale_out = v3(0, 0, 0),
+				color = v3(0.4, 1.0, 0.5),
+				spin = v3(60, 160, 0),
+			},
+			movement = {
+				type = "direction",
+				direction = { v3(0, 1, 0) },
+				spread = 24,
+				speed = { { 2.0, 3.8 } },
+				gravity = v3(0, -5.0, 0),
+				drag = 0.1,
+			},
+			pool = true,
+		}),
+	}
+end
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+	make_emitters(self)
+	for _, emitter in ipairs(self.emitters) do
+		emitter:start()
+	end
+	self.paused = false
+end
+
+function update(self, dt)
+	for _, emitter in ipairs(self.emitters) do
+		emitter:update(dt)
+	end
+end
+
+function on_input(self, action_id, action)
+	if action_id == hash("key-p") and action.pressed then
+		self.paused = not self.paused
+		for _, emitter in ipairs(self.emitters) do
+			if self.paused then
+				emitter:pause()
+			else
+				emitter:resume()
+			end
+		end
+	end
+end
+
+function final(self)
+	for _, emitter in ipairs(self.emitters) do
+		emitter:clean()
+	end
+	self.emitters = {}
+end

@@ -1,43 +1,56 @@
--- profiler.enable_ui(true)
+-- Magias example boot script.
+
+local HINTS = {
+	three_d = "SPACE: switch demo    |    3D cubes: drag to orbit, wheel to zoom, P to pause",
+	two_d = "SPACE: switch demo    |    2D sprites: arrow keys move the emitter, P to pause",
+}
+
+local function set_hint(text)
+	msg.post("/main_gui#main", "set_hint", { text = text })
+end
+
+local function load_demo(name)
+	msg.post("/main#" .. name, "load")
+end
 
 function init(self)
-	math.randomseed(os.time())
-	math.random(); math.random(); math.random()
-
-	self.cur_collection = "default_example"
-
-	msg.post("/main#default_example", "load")
 	msg.post(".", "acquire_input_focus")
+	self.current = "three_d"
+	self.pending = false
+	self.initial_hint = HINTS[self.current]
+	load_demo(self.current)
+end
+
+function update(self)
+	-- The GUI component may initialize after this script; send the first hint
+	-- once every component is ready.
+	if self.initial_hint then
+		set_hint(self.initial_hint)
+		self.initial_hint = nil
+	end
 end
 
 function on_message(self, message_id, message, sender)
-    if message_id == hash("proxy_loaded") then
-        msg.post(sender, "init")
-        msg.post(sender, "enable")
-	end
-
-    if message_id == hash("proxy_unloaded") then
-		if self.cur_collection == "default_example" then
-			msg.post("/main#default_example", "load")
-		elseif self.cur_collection == "advanced_example" then
-			msg.post("/main#advanced_example", "load")
+	if message_id == hash("proxy_loaded") then
+		msg.post(sender, "init")
+		msg.post(sender, "enable")
+	elseif message_id == hash("proxy_unloaded") then
+		if self.pending then
+			self.pending = false
+			load_demo(self.current)
 		end
-    end
+	end
 end
 
 function on_input(self, action_id, action)
-	if action_id == hash("key-space") and action.pressed then
-		if self.cur_collection == "default_example" then
-			-- msg.post(".", "release_input_focus")
-			msg.post("/main#default_example", "disable")
-			msg.post("/main#default_example", "final")
-			msg.post("/main#default_example", "unload")
-			self.cur_collection = "advanced_example"
-		elseif self.cur_collection == "advanced_example" then
-			msg.post("/main#advanced_example", "disable")
-			msg.post("/main#advanced_example", "final")
-			msg.post("/main#advanced_example", "unload")
-			self.cur_collection = "default_example"
-		end
+	if action_id == hash("key-space") and action.pressed and not self.pending then
+		local previous = self.current
+		self.current = (previous == "three_d") and "two_d" or "three_d"
+		self.pending = true
+
+		msg.post("/main#" .. previous, "disable")
+		msg.post("/main#" .. previous, "final")
+		msg.post("/main#" .. previous, "unload")
+		set_hint(HINTS[self.current])
 	end
 end

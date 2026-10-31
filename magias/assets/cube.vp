@@ -1,0 +1,30 @@
+#version 140
+
+// Magias cube vertex shader.
+// Local vertex space, matching Defold's built-in model materials so the same
+// shader works for model components and dynamically spawned particles.
+
+in highp vec4 position;
+in mediump vec3 normal;
+
+out highp vec4 var_position;
+out mediump vec3 var_normal;
+out mediump vec4 var_light;
+
+uniform vs_uniforms
+{
+    mediump mat4 mtx_worldview;
+    mediump mat4 mtx_view;
+    mediump mat4 mtx_proj;
+    mediump mat4 mtx_normal;
+    mediump vec4 light;
+};
+
+void main()
+{
+    vec4 p = mtx_worldview * vec4(position.xyz, 1.0);
+    var_position = p;
+    var_normal = normalize((mtx_normal * vec4(normal, 0.0)).xyz);
+    var_light = mtx_view * vec4(light.xyz, 1.0);
+    gl_Position = mtx_proj * p;
+}
