@@ -1,0 +1,9 @@
+# Flipbook animation {#examples:animation:flipbook}
+
+This example shows how to use a flipbook animation in a sprite
+
+[Project files](https://github.com/defold/examples/tree/master/animation/flipbook)
+
+The sprite component in the game object uses a flipbook animation that is set up in an atlas:
+
+<!-- animation/spine_ik -->
