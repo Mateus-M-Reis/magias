@@ -59,6 +59,10 @@ Run the project and press `SPACE` to switch between the 3D cube demo and the 2D 
 3. Choose a renderer:
    - **Opaque particles / built-in renderer:** use a prototype whose material has the `model` tag, for example `magias/assets/cube_solid.go`. Alpha blending is not available, but it works with the built-in renderer.
    - **Glowing/transparent particles:** use the default `cube.go` (tag `magias`) and the included renderer. `magias/render/magias.render` and `magias/render/magias.render_script` are Defold's default render script plus a blended `magias` pass. Set **game.project → bootstrap → render** to `/magias/render/magias.renderc`.
+   Defold's project settings use compiled resource extensions, which is why
+   `game.project` refers to `magias.renderc` while the source file is
+   `magias.render`. Use the path shown by the editor's file picker.
+
 4. Require the module:
 
 ```lua
@@ -159,7 +163,7 @@ Shapes: `point`, `line`, `box`/`rectangle`/`cube`, `box_edge`/`rectangle_edge`, 
 | Key | Default 2D / 3D | Description |
 | --- | --- | --- |
 | `emit_qty` | `1` / `2` | Particles per burst. |
-| `emit_delay` | `0.2` / `0.1` | Seconds between bursts. |
+| `emit_delay` | `0.2` / `0.1` | Seconds between bursts. Emission catch-up is capped at 16 bursts per `update`. |
 | `emit_repeat` | `0` | Number of bursts; `0` = unlimited. `start()` emits the first burst immediately. |
 | `time_in`, `time_life`, `time_out` | mode-dependent | Fade/scale-in, full-alpha life, fade/scale-out. `lifetime` is an alias for `time_life`. |
 | `alpha_in`, `alpha_life`, `alpha_out` | `0`, `1`, `0` | Alpha at each phase. |
@@ -190,7 +194,7 @@ Shapes: `point`, `line`, `box`/`rectangle`/`cube`, `box_edge`/`rectangle_edge`, 
 | `gravity` | `(0,0,0)` / `(0,-0.3,0)` | Acceleration in units/s². `gravity_x/y/z` are aliases. |
 | `acceleration` | `(0,0,0)` | Constant acceleration. |
 | `drag` | `0` / `0.1` | Exponential damping: velocity is multiplied by `exp(-drag * dt)`. |
-| `rotate_to_direction` | `false` | Orient particles to their travel direction. |
+| `rotate_to_direction` | `false` | Orient particles to their travel direction. 3D models face +Z; 2D sprites face +X. |
 | `target`, `target_space` | `(0,0,0)`, `"local"` | Target for to/from-target; local is relative to the emitter GO. `target_position_x/y/z` are aliases. |
 | `angle_increment`, `angle_bounce` | `10`, `false` | Angle sequence behaviour. |
 | `easing` | `"linear"` | Transition easing. `movement_easing` is an alias. |
