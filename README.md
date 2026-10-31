@@ -85,12 +85,9 @@ Defold's renderer supports camera components; add a **perspective camera** and i
 local magias = require("magias.magias")
 
 function init(self)
-    self.emitter = magias.create({
-        factory = {
-            url = "/cube_factory#factory",
-            component_id = "model",   -- model component inside cube.go
-        },
-    })
+    -- No config at all: uses /cube_factory#factory and the "model"
+    -- component of the bundled cube prototype.
+    self.emitter = magias.create()
     self.emitter:start()
 end
 
@@ -99,7 +96,10 @@ function update(self, dt)
 end
 ```
 
-With no other options this emits a 3D cube fountain relative to the calling game object, using the mode-dependent defaults below.
+This assumes an instance of `magias/assets/cube_factory.go` exists in the
+collection with the id `cube_factory`. Pass `factory = { ... }` when using a
+different factory. With no other options this emits a 3D cube fountain relative
+to the calling game object, using the mode-dependent defaults below.
 
 ### 2D sprites
 
@@ -125,11 +125,11 @@ self.emitter = magias.create({
 
 Creates an emitter relative to the game object that owns the calling script. The returned object supports dot and colon calls: `emitter.start()` and `emitter:start()` are equivalent.
 
-#### Factory config (required)
+#### Factory config (optional for the default cube helper)
 
 | Key | Type | Description |
 | --- | --- | --- |
-| `factory.url` | `string`/`hash` | URL of the factory component. A plain string is accepted as `config.factory` too. |
+| `factory.url` | `string`/`hash` | URL of the factory component. A plain string is accepted as `config.factory` too. If `factory` is omitted, Magias uses `magias.DEFAULT_FACTORY` (`/cube_factory#factory`) and component id `model`. |
 | `factory.component_id` | `string`/`hash` | Id of the sprite/model/mesh component inside the prototype. `sprite_id` is an alias. |
 | `factory.type` | `string` | `"model"` (default), `"sprite"` or `"mesh"`. Sprites are 2D-only. |
 | `factory.collisionobject_id` | `string`/`hash` | Optional collision object id for the 2D physics method. |

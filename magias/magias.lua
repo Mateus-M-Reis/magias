@@ -35,6 +35,10 @@ local M = {}
 
 M.VERSION = "2.0.0"
 M.easing = easing
+-- If create() is called without a factory, Magias assumes the bundled cube
+-- helper (add an instance of magias/assets/cube_factory.go and id it
+-- "cube_factory").
+M.DEFAULT_FACTORY = "/cube_factory#factory"
 
 local abs, floor = math.abs, math.floor
 local max = math.max
@@ -744,6 +748,11 @@ end
 --------------------------------------------------------------------------------
 
 function M.create(config)
+	config = config or {}
+	assert(type(config) == "table", "magias: create() requires a config table")
+	if config.factory == nil and config.component_id == nil and config.sprite_id == nil and config.component_type == nil then
+		config.factory = { url = M.DEFAULT_FACTORY, component_id = "model", type = "model" }
+	end
 	local norm = normalize_config(config)
 	local E = {
 		mode = norm.mode,

@@ -73,7 +73,8 @@ official examples. Do not "fix" these to `.collection` / `.render`.
 global state except a seed counter.
 
 - **Config normalization** merges mode defaults, accepts Acid Rain aliases and
-  validates values once at `create()`.
+  validates values once at `create()`. `magias.create()` with no factory at all
+  defaults to `/cube_factory#factory` + component `model` (`M.DEFAULT_FACTORY`).
 - **Particles are tables** holding `id`, `component_url`, `position`, `velocity`,
   lifetime phase, colors and transform state. They are not hidden userdata, so
   `emitter:iterate()` can expose them.
@@ -102,8 +103,9 @@ generated file by hand; regenerate it.
 ## Defold facts that matter
 
 - **There is no runtime component creation.** Factories require a prototype game
-  object referenced by a factory component in the scene. That is why Magias needs
-  the user to provide a factory URL and cannot conjure cube particles from Lua.
+  object referenced by a factory component in the scene. That is why even the
+  zero-config default needs an instance of `cube_factory.go` (id
+  `cube_factory`) to exist; Lua cannot create the factory itself.
 - **Model materials and render predicates.** Materials declare `tags`, and a
   render script draws `render.predicate({tag})` sets. `cube.material` uses the
   `magias` tag; `cube_solid.material` uses `model` (opaque, built-in renderer).
