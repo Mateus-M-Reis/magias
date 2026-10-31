@@ -37,6 +37,32 @@ find . -name '*.lua' -o -name '*.script' -o -name '*.gui_script' | xargs -n1 lua
 bash tools/fetch_defold_docs.sh
 ```
 
+### Runtime smoke test (optional, Linux)
+
+`bob` can produce a **headless** engine that runs the real scripts with a null
+graphics adapter. This catches runtime-only Lua/API mistakes that the build and
+the mock cannot. The bundled engine is downloaded by `bundle`; the workflow is:
+
+```bash
+# 1. Build content for the headless variant
+java -jar .tools/bob.jar --root "$PWD" --platform x86_64-linux \
+  --variant headless --archive --output build build
+
+# 2. bob's bundle command reads build/default, so stage the content there
+rm -rf build/default && mkdir -p build/default
+find build -maxdepth 1 -mindepth 1 ! -name default -exec cp -a {} build/default/ \;
+
+# 3. Bundle and run for a few seconds
+java -jar .tools/bob.jar --root "$PWD" --platform x86_64-linux \
+  --variant headless --archive --bundle-output .tools/headless bundle
+cd .tools/headless/Magias && timeout 8s ./Magias.x86_64 > ../../../.tools/headless.log 2>&1 || true
+grep -c "ERROR:SCRIPT" ../../../.tools/headless.log   # must be 0
+```
+
+Expected non-fatal noise in this mode: an application-support-path warning and,
+for the 2D demo, a "texture exceeds 1024x1024" warning from the null graphics
+adapter. `ERROR:SCRIPT` lines are the ones that matter.
+
 `game.project` uses Defold's compiled resource extensions
 (`/main/main.collectionc`, `/magias/render/magias.renderc`), matching the
 official examples. Do not "fix" these to `.collection` / `.render`.
@@ -90,6 +116,9 @@ generated file by hand; regenerate it.
 - **Sprites are 2D.** `mode = "3d"` with `factory.type = "sprite"` is rejected.
 - **3D physics** is possible with Defold's Bullet 3D API, but this project still
   uses Box2D-style forces only. This is the main known feature gap.
+- **Quaternions:** Defold's arbitrary-axis constructor is
+  `vmath.quat_axis_angle(axis, radians)`. There is no `quat_rotation_axis`; using
+  it only fails at runtime, not at build time.
 - **Project settings** for render and collection paths use compiled extensions;
   see the official examples under `docs/defold/`.
 

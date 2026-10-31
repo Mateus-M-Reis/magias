@@ -141,6 +141,7 @@ local vmath = {
 	vector3 = v3,
 	vector4 = v4,
 	quat = quat,
+	quat_axis_angle = quat_rotation_axis,
 	quat_rotation_axis = quat_rotation_axis,
 	quat_rotation_x = function(angle) return quat_rotation_axis(v3(1, 0, 0), angle) end,
 	quat_rotation_y = function(angle) return quat_rotation_axis(v3(0, 1, 0), angle) end,

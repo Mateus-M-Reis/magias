@@ -309,7 +309,7 @@ local function quat_axis_angle(vector)
 	if angle < EPSILON then
 		return vmath.quat()
 	end
-	return vmath.quat_rotation_axis(vmath.normalize(e), rad(angle))
+	return vmath.quat_axis_angle(vmath.normalize(e), rad(angle))
 end
 
 local function angle_to_direction(angle)
