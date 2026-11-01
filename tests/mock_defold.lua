@@ -190,6 +190,7 @@ local state = {
 	current_id = 1,
 	messages = {},
 	factory_count = 0,
+	cameras = {},
 }
 
 local go = {
@@ -374,6 +375,25 @@ M.factory = {
 	end,
 }
 
+M.physics = {
+	listener = nil,
+	set_event_listener = function(callback)
+		M.physics.listener = callback
+	end,
+}
+
+M.emit_physics_events = function(events)
+	if M.physics.listener then
+		M.physics.listener(nil, events)
+	end
+end
+
+M.camera = {
+	get_cameras = function()
+		return state.cameras
+	end,
+}
+
 M.sprite = {
 	play_flipbook = function(url, animation)
 		local obj = get_object(url)
@@ -388,6 +408,31 @@ M.model = {
 	end,
 }
 
+M.timer = {
+	delays = {},
+	delay = function(delay, repeating, callback)
+		M.timer.delays[#M.timer.delays + 1] = {
+			delay = delay,
+			repeating = repeating,
+			callback = callback,
+		}
+	end,
+}
+
+-- Fires every pending timer once. Repeating timers stay scheduled for the next
+-- call so a test can drive script timers frame by frame.
+M.fire_timers = function()
+	local pending = M.timer.delays
+	M.timer.delays = {}
+	for i = 1, #pending do
+		local timer = pending[i]
+		timer.callback()
+		if timer.repeating then
+			M.timer.delays[#M.timer.delays + 1] = timer
+		end
+	end
+end
+
 M.hash = function(value)
 	return value
 end
@@ -398,6 +443,8 @@ M.reset = function()
 	state.current_id = 1
 	state.messages = {}
 	state.factory_count = 0
+	state.cameras = {}
+	M.timer.delays = {}
 	state.objects[1] = new_object(1)
 end
 
@@ -405,6 +452,15 @@ M.set_emitter_transform = function(position, rotation)
 	local obj = state.objects[1]
 	obj.position = v3(position)
 	obj.rotation = rotation or quat()
+end
+
+M.add_camera = function(position)
+	local id = "/camera#camera"
+	local obj = new_object(id)
+	if position then obj.position = v3(position) end
+	state.objects[id] = obj
+	state.cameras[#state.cameras + 1] = id
+	return id
 end
 
 M.get_object = function(id)
@@ -438,6 +494,9 @@ M.install = function()
 	_G.msg = M.msg
 	_G.sprite = M.sprite
 	_G.model = M.model
+	_G.camera = M.camera
+	_G.physics = M.physics
+	_G.timer = M.timer
 	_G.hash = M.hash
 end
 

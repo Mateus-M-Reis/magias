@@ -1,0 +1,200 @@
+-- Magias combat VFX demo: fireballs, hadouken-style projectiles, lightning,
+-- hit sparks, shockwaves and dust in a small beat'em-up training room.
+
+local magias = require("magias.fx")
+local presets = magias.presets
+local runtime = magias.runtime
+
+local v3 = vmath.vector3
+local v4 = vmath.vector4
+
+local function model_factory(id)
+	return { url = "/fx_factory#" .. id, component_id = "model", type = "model" }
+end
+
+local FIRE_PARTICLE = model_factory("quad_fire")
+local GLOW_PARTICLE = model_factory("quad")
+local BEAM_PARTICLE = model_factory("quad_beam")
+local WAVE_PARTICLE = model_factory("quad_shockwave")
+local CUBE_PARTICLE = model_factory("cube")
+local FIREBALL = {
+	url = "/go#fireball",
+	component_id = "model",
+	type = "model",
+	collisionobject_id = "collisionobject",
+}
+
+local function target_position()
+	return go.get_world_position("/target")
+end
+
+local function attacker_hand()
+	return go.get_world_position("/attacker") + v3(55, 55, 0)
+end
+
+local function flash_target()
+	go.set("/target#model", "tint", v4(1, 0.35, 0.25, 1))
+	timer.delay(0.12, false, function()
+		go.set("/target#model", "tint", v4(1, 0.5, 0.4, 1))
+	end)
+end
+
+local function spawn_hit_fx(self, position)
+	magias.hit_spark({
+		mode = "2d",
+		position = position,
+		factory = GLOW_PARTICLE,
+	})
+	magias.shockwave({
+		mode = "2d",
+		position = position,
+		factory = WAVE_PARTICLE,
+	})
+end
+
+local function on_hit(self, info)
+	flash_target()
+	spawn_hit_fx(self, info.position)
+end
+
+local function fire_fireball(self)
+	local from = attacker_hand()
+	local to = target_position()
+	local direction = vmath.normalize(to - from)
+	local projectile = magias.fireball({
+		mode = "2d",
+		factory = FIREBALL,
+		particle_factory = FIRE_PARTICLE,
+		position = from,
+		direction = direction,
+		speed = 720,
+		lifetime = 2.0,
+		scale = v3(40, 40, 1),
+		color = v3(1.0, 0.5, 0.1),
+		physics = true,
+		collision_id = "collisionobject",
+		hit_groups = { "enemy" },
+		on_hit = function(info) on_hit(self, info) end,
+	})
+	self.projectiles[#self.projectiles + 1] = projectile
+end
+
+local function fire_hadouken(self)
+	local from = attacker_hand()
+	local to = target_position()
+	local direction = vmath.normalize(to - from)
+	local projectile = magias.hadouken({
+		mode = "2d",
+		factory = GLOW_PARTICLE,
+		particle_factory = GLOW_PARTICLE,
+		position = from,
+		direction = direction,
+		speed = 840,
+		lifetime = 2.2,
+		scale = v3(56, 56, 1),
+		color = v3(0.25, 0.7, 1.0),
+		physics = true,
+		collision_id = "collisionobject",
+		hit_groups = { "enemy" },
+		on_hit = function(info) on_hit(self, info) end,
+	})
+	self.projectiles[#self.projectiles + 1] = projectile
+end
+
+local function cast_lightning(self)
+	local from = attacker_hand()
+	local to = target_position()
+	magias.lightning({
+		mode = "2d",
+		factory = BEAM_PARTICLE,
+		from = from,
+		to = to,
+		segments = 14,
+		width = 8,
+		jitter = 0.18,
+		duration = 0.2,
+		color = v3(0.45, 0.85, 1.0),
+		seed = os.time() + math.floor(from.x + from.y),
+	})
+	flash_target()
+	spawn_hit_fx(self, to)
+end
+
+local function cast_shockwave(self)
+	magias.shockwave({
+		mode = "2d",
+		position = target_position(),
+		factory = WAVE_PARTICLE,
+	})
+end
+
+local function kick_dust(self)
+	local ground = go.get_world_position("/target") - v3(0, 70, 0)
+	local wave = magias.effect({
+		emitters = { presets.dust({ mode = "2d", factory = CUBE_PARTICLE }) },
+		anchor = ground,
+	})
+	wave:start()
+	runtime.add(wave)
+end
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+	self.projectiles = {}
+	self.auto = true
+	self.paused = false
+
+	go.set("/attacker#model", "tint", v4(0.35, 0.65, 1.0, 1))
+	go.set("/target#model", "tint", v4(1.0, 0.5, 0.4, 1))
+
+	timer.delay(1.0, true, function()
+		if self.auto and not self.paused then
+			fire_fireball(self)
+		end
+	end)
+	timer.delay(1.7, true, function()
+		if self.auto and not self.paused then
+			cast_lightning(self)
+		end
+	end)
+end
+
+function update(self, dt)
+	for i = #self.projectiles, 1, -1 do
+		local projectile = self.projectiles[i]
+		projectile:update(dt)
+		if not projectile:is_alive() then
+			table.remove(self.projectiles, i)
+		end
+	end
+	magias.update(dt)
+end
+
+function on_input(self, action_id, action)
+	if not action.pressed then
+		return
+	end
+	if action_id == hash("key-1") then
+		fire_fireball(self)
+	elseif action_id == hash("key-2") then
+		fire_hadouken(self)
+	elseif action_id == hash("key-3") then
+		cast_lightning(self)
+	elseif action_id == hash("key-4") then
+		cast_shockwave(self)
+	elseif action_id == hash("key-5") then
+		kick_dust(self)
+	elseif action_id == hash("key-0") then
+		self.auto = not self.auto
+	elseif action_id == hash("key-p") then
+		self.paused = not self.paused
+	end
+end
+
+function final(self)
+	for i = 1, #self.projectiles do
+		self.projectiles[i]:destroy()
+	end
+	self.projectiles = {}
+	runtime.clear()
+end

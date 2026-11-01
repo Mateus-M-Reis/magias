@@ -13,3 +13,5 @@ builtins
 /.tools/
 /.cache*
 /build/
+# Editor session files
+Session.vim

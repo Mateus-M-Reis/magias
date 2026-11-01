@@ -8,6 +8,7 @@ local mock = require("tests.mock_defold")
 mock.install()
 
 local magias = require("magias.magias")
+local fx = require("magias.fx")
 local easing = require("magias.easing")
 local v3 = vmath.vector3
 
@@ -435,6 +436,177 @@ test("clean deletes active and pooled particles", function()
 end)
 
 --------------------------------------------------------------------------------
+-- Advanced emitter features
+--------------------------------------------------------------------------------
+
+test("anchors emitters to functions, URLs and positions", function()
+	local e = magias.create(config({
+		emitter = { anchor = function() return v3(40, 20, 0) end },
+	}))
+	e:start()
+	assert_near(first_particle(e).pos.x, 40, 0.00001)
+	assert_near(first_particle(e).pos.y, 20, 0.00001)
+	e:clean()
+
+	mock.go.set_position(v3(100, 50, 0), 77)
+	local f = magias.create(config({
+		emitter = { anchor = msg.url(nil, 77, nil) },
+	}))
+	f:start()
+	assert_near(first_particle(f).pos.x, 100, 0.00001)
+	assert_near(first_particle(f).pos.y, 50, 0.00001)
+	f:clean()
+
+	local g = magias.create(config({
+		emitter = { anchor = v3(7, 8, 0) },
+	}))
+	g:start()
+	assert_near(first_particle(g).pos.x, 7, 0.00001)
+	assert_near(first_particle(g).pos.y, 8, 0.00001)
+	g:clean()
+end)
+
+test("supports rate-based emission and duration", function()
+	local e = magias.create(config({
+		emitter = { duration = 0.2 },
+		particle = { emit_rate = 20, time_life = 10 },
+	}))
+	e:start()
+	assert_equal(e:count(), 0)
+	e:update(0.1)
+	assert_equal(e:count(), 2)
+	e:update(0.15)
+	assert_false(e.running)
+	assert_equal(e:count(), 5)
+	e:clean()
+end)
+
+test("supports start delay", function()
+	local e = magias.create(config({
+		emitter = { start_delay = 0.2 },
+		particle = { time_life = 10 },
+	}))
+	e:start()
+	assert_equal(e:count(), 0)
+	e:update(0.1)
+	assert_equal(e:count(), 0)
+	e:update(0.15)
+	assert_equal(e:count(), 1)
+	e:clean()
+end)
+
+test("emits radially from the emitter shape", function()
+	local e = magias.create(config({
+		emitter = { type = "box", size = v3(2, 2, 2), max_particles = 20 },
+		particle = { time_life = 10 },
+		movement = { type = "radial", speed = { 2 } },
+	}))
+	e:emit(20)
+	for _, p in ipairs(e.particles) do
+		assert_true(vmath.dot(p.pos, p.velocity) > 0, "radial particle should move outwards")
+	end
+	e:clean()
+end)
+
+test("applies radial, vortex and acceleration modifiers", function()
+	local radial = magias.create(config({
+		emitter = { offset = v3(1, 0, 0) },
+		particle = { time_life = 10 },
+		movement = { type = "none", modifiers = {
+			{ type = "radial", position = v3(0, 0, 0), magnitude = 10 },
+		} },
+	}))
+	radial:start()
+	radial:update(0.5)
+	assert_near(first_particle(radial).velocity.x, 5, 0.00001)
+	radial:clean()
+
+	local vortex = magias.create(config({
+		emitter = { offset = v3(1, 0, 0) },
+		particle = { time_life = 10 },
+		movement = { type = "none", modifiers = {
+			{ type = "vortex", position = v3(0, 0, 0), axis = v3(0, 0, 1), magnitude = 10 },
+		} },
+	}))
+	vortex:start()
+	vortex:update(0.5)
+	assert_near(first_particle(vortex).velocity.y, 5, 0.00001)
+	vortex:clean()
+
+	local accel = magias.create(config({
+		particle = { time_life = 10 },
+		movement = { type = "none", modifiers = {
+			{ type = "acceleration", acceleration = v3(0, -10, 0) },
+		} },
+	}))
+	accel:start()
+	accel:update(0.5)
+	assert_near(first_particle(accel).velocity.y, -5, 0.00001)
+	accel:clean()
+end)
+
+test("supports lifetime curves for alpha, scale and color", function()
+	local e = magias.create(config({
+		particle = {
+			time_in = 0,
+			time_life = 1,
+			time_out = 0,
+			curves = {
+				alpha = { 0, 1 },
+				scale = { v3(1, 1, 1), v3(3, 3, 3) },
+				color = { v3(1, 0, 0), v3(0, 0, 1) },
+			},
+		},
+	}))
+	e:start()
+	e:update(0.5)
+	local obj = mock.get_object(first_particle(e).id)
+	local tint = obj.props["model"]["tint"]
+	assert_near(tint.w, 0.5, 0.00001)
+	assert_near(tint.x, 0.5, 0.00001)
+	assert_near(tint.z, 0.5, 0.00001)
+	assert_near(obj.scale.x, 2, 0.00001)
+	e:clean()
+end)
+
+test("stretches particles with their velocity", function()
+	local e = magias.create(config({
+		mode = "2d",
+		factory = { type = "sprite" },
+		particle = {
+			time_life = 10,
+			scale_in = v3(1, 1, 1),
+			scale_life = v3(1, 1, 1),
+			scale_out = v3(1, 1, 1),
+			stretch_with_velocity = true,
+			stretch_scale = 0.1,
+		},
+		movement = { type = "direction", direction = { v3(1, 0, 0) }, speed = { 10 } },
+	}))
+	e:start()
+	e:update(0.5)
+	local obj = mock.get_object(first_particle(e).id)
+	assert_near(obj.scale.x, 2, 0.00001)
+	assert_near(obj.scale.y, 1, 0.00001)
+	e:clean()
+end)
+
+test("billboards particles toward the camera", function()
+	mock.add_camera(v3(0, 0, 10))
+	local e = magias.create(config({
+		particle = { time_life = 10, billboard = true },
+		movement = { type = "none" },
+	}))
+	e:start()
+	e:update(0.1)
+	local p = first_particle(e)
+	local forward = vmath.rotate(p.quat, v3(0, 0, 1))
+	local to_camera = vmath.normalize(v3(0, 0, 10) - p.pos)
+	assert_near(vmath.dot(forward, to_camera), 1, 0.01)
+	e:clean()
+end)
+
+--------------------------------------------------------------------------------
 -- Visual state
 --------------------------------------------------------------------------------
 
@@ -765,6 +937,239 @@ test("runs the 2D example script", function()
 	assert_true(self.emitters[1]:count() > 0, "2D sprites did not spawn")
 	final(self)
 	assert_equal(mock.count_factory_objects(), 0)
+end)
+
+--------------------------------------------------------------------------------
+-- Effects, projectiles and lightning
+--------------------------------------------------------------------------------
+
+test("creates and updates composite effects", function()
+	local fx = fx.effect({
+		duration = 0.2,
+		emitters = {
+			config({ particle = { time_life = 10 } }),
+			config({ particle = { time_life = 10 } }),
+		},
+	})
+	fx:start()
+	assert_equal(#fx.emitters, 2)
+	assert_true(fx:count() > 0)
+	fx:update(0.3)
+	assert_false(fx.running)
+	assert_true(fx:count() > 0)
+	fx:clean()
+	assert_equal(fx:count(), 0)
+end)
+
+test("moves a projectile, keeps tint alpha and expires it", function()
+	local p = fx.projectile({
+		factory = { url = "/f", component_id = "model", type = "model" },
+		mode = "3d",
+		position = v3(0, 0, 0),
+		direction = v3(1, 0, 0),
+		speed = 10,
+		lifetime = 1,
+		color = vmath.vector4(1, 0.5, 0.25, 0.4),
+	})
+	assert_true(p:is_alive())
+	assert_near(mock.get_object(p.id).props["model"].tint.w, 0.4, 0.00001)
+	p:update(0.5)
+	assert_near(p:get_position().x, 5, 0.00001)
+	p:update(0.6)
+	assert_false(p:is_alive())
+	assert_equal(mock.get_object(p.id).deleted, true)
+end)
+
+test("calls on_spawn once with the positioned projectile", function()
+	local spawned = 0
+	local p = fx.projectile({
+		factory = { url = "/f", component_id = "model", type = "model" },
+		mode = "3d",
+		position = v3(1, 2, 3),
+		on_spawn = function(projectile)
+			spawned = spawned + 1
+			assert_near(projectile:get_position().x, 1, 0.00001)
+		end,
+	})
+	assert_equal(spawned, 1)
+	p:destroy()
+end)
+
+test("handles physics hit events and impact effects", function()
+	mock.reset()
+	local hit
+	local p = fx.projectile({
+		factory = { url = "/f", component_id = "model", type = "model", collisionobject_id = "collisionobject" },
+		mode = "2d",
+		position = v3(2, 0, 0),
+		direction = v3(1, 0, 0),
+		speed = 10,
+		lifetime = 5,
+		physics = true,
+		hit_groups = { "enemy" },
+		on_hit = function(info) hit = info end,
+		impact = config({ particle = { time_life = 0.1, emit_qty = 2 } }),
+	})
+	mock.emit_physics_events({
+		{
+			type = hash("contact_point_event"),
+			a = { id = p.id, group = hash("projectile"), position = v3(3, 0, 0), normal = v3(-1, 0, 0) },
+			b = { id = 99, group = hash("enemy"), position = v3(3, 0, 0) },
+		},
+	})
+	assert_true(hit ~= nil, "on_hit should run")
+	assert_equal(hit.other_group, hash("enemy"))
+	assert_false(p:is_alive())
+	for _ = 1, 10 do fx.update(0.1) end
+	assert_equal(require("magias.runtime").count(), 0)
+end)
+
+test("ignores non-matching hit groups", function()
+	mock.reset()
+	local hit = false
+	local p = fx.projectile({
+		factory = { url = "/f", component_id = "model", type = "model", collisionobject_id = "collisionobject" },
+		mode = "2d",
+		position = v3(0, 0, 0),
+		physics = true,
+		hit_groups = { "enemy" },
+		lifetime = 5,
+		on_hit = function() hit = true end,
+	})
+	mock.emit_physics_events({
+		{
+			type = hash("contact_point_event"),
+			a = { id = p.id, group = hash("projectile"), position = v3(0, 0, 0) },
+			b = { id = 100, group = hash("wall") },
+		},
+	})
+	assert_false(hit)
+	assert_true(p:is_alive())
+	p:destroy()
+end)
+
+test("creates, flickers and expires lightning", function()
+	local L = fx.create_lightning({
+		factory = { url = "/f", component_id = "model", type = "model" },
+		mode = "2d",
+		from = v3(0, 0, 0),
+		to = v3(100, 0, 0),
+		segments = 6,
+		duration = 0.2,
+		seed = 1,
+	})
+	L:start()
+	assert_equal(L:count(), 6)
+	L:update(0.05)
+	assert_equal(L:count(), 6)
+	L:update(0.2)
+	assert_true(L:is_finished())
+	assert_equal(L:count(), 0)
+end)
+
+test("runs the high-level effect helpers", function()
+	local p = fx.fireball({ position = v3(0, 0, 0), direction = v3(1, 0, 0) })
+	assert_true(p:is_alive())
+	p:update(0.1)
+	p:destroy()
+
+	local h = fx.hadouken({ position = v3(0, 0, 0), direction = v3(1, 0, 0) })
+	assert_true(h:is_alive())
+	h:destroy()
+
+	local spark = fx.hit_spark({ position = v3(1, 1, 0) })
+	spark:update(0.1)
+	spark:clean()
+
+	local wave = fx.shockwave({ position = v3(0, 0, 0) })
+	wave:update(0.1)
+	wave:clean()
+
+	local bolt = fx.lightning({
+		factory = { url = "/f", component_id = "model", type = "model" },
+		from = v3(0, 0, 0),
+		to = v3(50, 0, 0),
+		duration = 0.1,
+	})
+	bolt:update(0.2)
+	require("magias.runtime").clear()
+end)
+
+test("auto-cleans runtime effects and calls on_finished once", function()
+	local finished = 0
+	local effect = fx.effect({
+		duration = 0.1,
+		on_finished = function() finished = finished + 1 end,
+		emitters = {
+			config({
+				particle = { time_in = 0, time_life = 0.05, time_out = 0, emit_qty = 1 },
+			}),
+		},
+	})
+	effect:start()
+	fx.runtime.add(effect)
+	assert_equal(fx.runtime.count(), 1)
+	for _ = 1, 20 do
+		fx.update(0.05)
+	end
+	assert_equal(finished, 1)
+	assert_equal(fx.runtime.count(), 0)
+	assert_equal(effect:count(), 0)
+end)
+
+test("pierces one target and respects the hit cooldown", function()
+	local hits = 0
+	local p = fx.projectile({
+		factory = { url = "/f", component_id = "model", type = "model", collisionobject_id = "collisionobject" },
+		mode = "2d",
+		position = v3(0, 0, 0),
+		physics = true,
+		lifetime = 5,
+		pierce = 1,
+		hit_cooldown = 0.5,
+		on_hit = function() hits = hits + 1 end,
+	})
+	local function contact()
+		mock.emit_physics_events({
+			{
+				type = hash("collision_event"),
+				a = { id = p.id, group = hash("projectile"), position = v3(1, 0, 0) },
+				b = { id = 42, group = hash("enemy"), position = v3(1, 0, 0) },
+			},
+		})
+	end
+	contact()
+	assert_equal(hits, 1)
+	assert_true(p:is_alive(), "the first hit should be pierced")
+	contact()
+	assert_equal(hits, 1, "the cooldown should ignore an immediate second contact")
+	p:update(0.6)
+	contact()
+	assert_equal(hits, 2)
+	assert_false(p:is_alive(), "the second pierced hit should destroy the projectile")
+end)
+
+test("runs the VFX example script", function()
+	mock.reset()
+	go.set_position(v3(200, 120, 0), "/attacker")
+	go.set_position(v3(760, 120, 0), "/target")
+	dofile("examples/vfx/vfx.script")
+	local self = {}
+	init(self)
+	local baseline = mock.count_factory_objects()
+	mock.fire_timers()
+	for _ = 1, 30 do update(self, 1 / 30) end
+	assert_equal(#self.projectiles, 1, "the auto fireball should be live")
+
+	on_input(self, hash("key-2"), { pressed = true })
+	on_input(self, hash("key-4"), { pressed = true })
+	on_input(self, hash("key-5"), { pressed = true })
+	for _ = 1, 90 do update(self, 1 / 30) end
+	assert_equal(#self.projectiles, 0, "projectiles should expire")
+
+	final(self)
+	assert_equal(fx.runtime.count(), 0)
+	assert_equal(mock.count_factory_objects(), baseline)
 end)
 
 --------------------------------------------------------------------------------

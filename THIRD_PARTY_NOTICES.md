@@ -15,6 +15,8 @@ from or include third-party work:
   `default.render_script`.
 - `magias/assets/cube.gltf` is derived from Defold's built-in
   `builtins/assets/gltf/cube.gltf`.
+- `magias/assets/sphere.gltf` is derived from Defold's built-in
+  `builtins/assets/gltf/sphere.gltf`.
 - `magias/easing_lookup.lua` is generated from Defold's `easing_lookup.h`.
 - Copyright (c) 2009-2026 the Defold Foundation and contributors.
 - Defold License 1.0. The full text is in

@@ -164,7 +164,7 @@ local function reset_camera_world(state)
 end
 
 function init(self)
-    self.predicates = create_predicates("tile", "gui", "particle", "model", "magias", "debug_text")
+    self.predicates = create_predicates("tile", "gui", "particle", "model", "magias", "magias_add", "debug_text")
 
     -- default is stretch projection. copy from builtins and change for different projection
     -- or send a message to the render script to change projection:
@@ -228,6 +228,11 @@ function update(self)
     -- geometry, but they do not write depth (the depth mask was cleared
     -- after the opaque model pass above).
     render.draw(predicates.magias, draw_options_world)
+
+    -- Additive VFX pass (fireballs, beams, glows, shockwaves).
+    render.set_blend_func(graphics.BLEND_FACTOR_ONE, graphics.BLEND_FACTOR_ONE)
+    render.draw(predicates.magias_add, draw_options_world)
+    render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
 
     render.disable_state(graphics.STATE_DEPTH_TEST)
 

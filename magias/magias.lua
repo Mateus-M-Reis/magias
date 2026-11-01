@@ -207,6 +207,92 @@ local function sample_numeric(entries, rng)
 	return entry
 end
 
+
+--------------------------------------------------------------------------------
+-- Curves and modifiers
+--------------------------------------------------------------------------------
+
+local function normalize_curve_list(list, kind)
+	if type(list) ~= "table" then
+		return nil
+	end
+	local out = {}
+	for i = 1, #list do
+		local value = list[i]
+		if kind == "alpha" then
+			value = tonumber(value)
+		elseif kind == "scale" then
+			value = vec3(value)
+		elseif kind == "color" then
+			value = color3(value)
+		end
+		if value ~= nil then
+			out[#out + 1] = value
+		end
+	end
+	if #out == 0 then return nil end
+	return out
+end
+
+local function normalize_curves(curves)
+	if type(curves) ~= "table" then
+		return nil
+	end
+	local out = {
+		alpha = normalize_curve_list(curves.alpha or curves.opacity, "alpha"),
+		scale = normalize_curve_list(curves.scale or curves.size, "scale"),
+		color = normalize_curve_list(curves.color or curves.tint, "color"),
+	}
+	if not out.alpha and not out.scale and not out.color then
+		return nil
+	end
+	return out
+end
+
+local function sample_curve(list, t)
+	local n = #list
+	if n == 0 then return nil end
+	if n == 1 then return list[1] end
+	t = clamp(t, 0, 1) * (n - 1)
+	local i = floor(t)
+	if i >= n - 1 then return list[n] end
+	local f = t - i
+	local a, b = list[i + 1], list[i + 2]
+	if type(a) == "number" then
+		return a + (b - a) * f
+	end
+	return vec3_lerp(a, b, f)
+end
+
+local function normalize_modifiers(list, mode)
+	if type(list) ~= "table" then
+		return nil
+	end
+	local out = {}
+	for i = 1, #list do
+		local m = list[i]
+		if type(m) == "table" then
+			local mod = {
+				type = m.type,
+				position = vec3(m.position or ZERO),
+				space = m.space or "world",
+				magnitude = tonumber(m.magnitude) or 0,
+				max_distance = tonumber(m.max_distance) or math.huge,
+			}
+			if mod.type == "vortex" then
+				mod.axis = vec3(m.axis or (mode == "2d" and v3(0, 0, 1) or v3(0, 1, 0)))
+			elseif mod.type == "acceleration" then
+				mod.acceleration = vec3(m.acceleration or m.vector or ZERO)
+			elseif mod.type ~= "radial" and mod.type ~= "drag" then
+				error("magias: unknown modifier type '" .. tostring(mod.type) .. "'", 4)
+			end
+			out[#out + 1] = mod
+		end
+	end
+	if #out == 0 then return nil end
+	return out
+end
+
 -- angle_seq needs discrete, ordered values, like Acid Rain's angle tables.
 local function expand_numeric_list(value, fallback)
 	local entries = normalize_numeric_list(value, fallback)
@@ -338,6 +424,10 @@ local function default_config(mode)
 				orient = false,
 				z_sort = true,
 				seed = nil,
+				start_delay = 0,
+				duration = nil,
+				anchor = nil,
+				camera = nil,
 			},
 			particle = {
 				emit_qty = 1,
@@ -362,6 +452,11 @@ local function default_config(mode)
 				animation_out = nil,
 				animation_playback = go.PLAYBACK_LOOP_FORWARD,
 				physics_force_scale = 1,
+				emit_rate = nil,
+				stretch_with_velocity = false,
+				stretch_scale = 0.02,
+				billboard = false,
+				curves = nil,
 			},
 			movement = {
 				type = "angle",
@@ -378,6 +473,7 @@ local function default_config(mode)
 				easing = "linear",
 				transition_overrun = 0,
 				custom_func = nil,
+				modifiers = nil,
 			},
 		}
 	else
@@ -391,6 +487,10 @@ local function default_config(mode)
 				orient = true,
 				z_sort = false,
 				seed = nil,
+				start_delay = 0,
+				duration = nil,
+				anchor = nil,
+				camera = nil,
 			},
 			particle = {
 				emit_qty = 2,
@@ -415,6 +515,11 @@ local function default_config(mode)
 				animation_out = nil,
 				animation_playback = go.PLAYBACK_LOOP_FORWARD,
 				physics_force_scale = 1,
+				emit_rate = nil,
+				stretch_with_velocity = false,
+				stretch_scale = 0.02,
+				billboard = false,
+				curves = nil,
 			},
 			movement = {
 				type = "direction",
@@ -431,6 +536,7 @@ local function default_config(mode)
 				easing = "linear",
 				transition_overrun = 0,
 				custom_func = nil,
+				modifiers = nil,
 			},
 		}
 	end
@@ -642,6 +748,13 @@ local function normalize_config(config)
 	if not SHAPES[emitter.type] then
 		error("magias: unknown emitter.type '" .. tostring(emitter.type) .. "'", 3)
 	end
+	emitter.start_delay = max(0, tonumber(emitter.start_delay) or 0)
+	if emitter.duration ~= nil then
+		emitter.duration = tonumber(emitter.duration)
+		if not emitter.duration or emitter.duration <= 0 then
+			emitter.duration = nil
+		end
+	end
 
 	if particle.lifetime then particle.time_life = particle.lifetime end
 	if movement.velocity then movement.speed = movement.velocity end
@@ -674,9 +787,11 @@ local function normalize_config(config)
 	end
 	if movement.type ~= "none" and movement.type ~= "angle" and movement.type ~= "angle_seq"
 		and movement.type ~= "direction" and movement.type ~= "to_target"
-		and movement.type ~= "from_target" and movement.type ~= "custom_func" then
+		and movement.type ~= "from_target" and movement.type ~= "custom_func"
+		and movement.type ~= "radial" and movement.type ~= "inward" then
 		error("magias: unknown movement.type '" .. tostring(movement.type) .. "'", 3)
 	end
+	movement.modifiers = normalize_modifiers(movement.modifiers, mode)
 	if movement.type == "custom_func" and type(movement.custom_func) ~= "function" then
 		error("magias: movement.type 'custom_func' requires movement.custom_func", 3)
 	end
@@ -685,6 +800,12 @@ local function normalize_config(config)
 	particle.emit_delay = tonumber(particle.emit_delay) or 0.1
 	if particle.emit_delay <= 0 then particle.emit_delay = 0.001 end
 	particle.emit_repeat = floor(tonumber(particle.emit_repeat) or 0)
+	if particle.emit_rate ~= nil then
+		particle.emit_rate = tonumber(particle.emit_rate)
+		if not particle.emit_rate or particle.emit_rate <= 0 then
+			particle.emit_rate = nil
+		end
+	end
 	particle.time_in = max(0, tonumber(particle.time_in) or 0)
 	particle.time_life = tonumber(particle.time_life) or 1
 	particle.time_out = max(0, tonumber(particle.time_out) or 0)
@@ -707,6 +828,10 @@ local function normalize_config(config)
 	particle.rotation = vec3(particle.rotation or ZERO)
 	particle.spin = vec3(particle.spin or ZERO)
 	particle.physics_force_scale = tonumber(particle.physics_force_scale) or 1
+	particle.stretch_with_velocity = particle.stretch_with_velocity and true or false
+	particle.stretch_scale = tonumber(particle.stretch_scale) or 0.02
+	particle.billboard = particle.billboard and true or false
+	particle.curves = normalize_curves(particle.curves)
 
 	local base_easing = particle.easing or "linear"
 	particle.alpha_in_easing = easing.resolve(particle.alpha_in_easing, base_easing)
@@ -772,6 +897,9 @@ function M.create(config)
 		running = false,
 		paused = false,
 		accumulator = 0,
+		rate_accumulator = 0,
+		elapsed = 0,
+		emission_active = false,
 		emitted_bursts = 0,
 		total_emitted = 0,
 		sort_z = 0,
@@ -837,6 +965,21 @@ function M.create(config)
 	end
 
 	local function make_rotation(p, dir)
+		if P.billboard then
+			local camera_url = EM.camera
+			if not camera_url and camera and camera.get_cameras then
+				local cameras = camera.get_cameras()
+				camera_url = cameras[1]
+			end
+			if camera_url then
+				local camera_pos = go.get_world_position(camera_url)
+				if vmath.length(camera_pos - p.pos) > EPSILON then
+					p.quat = quat_from_direction(camera_pos - p.pos)
+					go.set_rotation(p.quat, p.id)
+					return
+				end
+			end
+		end
 		if MV.rotate_to_direction and vmath.length(dir) > EPSILON then
 			p.quat = rotation_from_direction(dir)
 			go.set_rotation(p.quat, p.id)
@@ -861,6 +1004,29 @@ function M.create(config)
 		return euler_to_quat(P.rotation)
 	end
 
+	local function anchor_transform()
+		local anchor = EM.anchor
+		if anchor == nil then
+			return go.get_world_position(), go.get_world_rotation()
+		end
+		if type(anchor) == "function" then
+			local position, rotation = anchor()
+			if type(position) == "table" and position.position then
+				return vec3(position.position), position.rotation or vmath.quat()
+			end
+			return vec3(position), rotation or vmath.quat()
+		end
+		-- A vector3 anchor is userdata like a URL, so probe for URL fields
+		-- instead of relying on the Lua type.
+		local is_url = type(anchor) == "string"
+			or (type(anchor) == "table" and anchor.id ~= nil)
+			or (type(anchor) == "userdata" and pcall(function() return anchor.path end))
+		if is_url then
+			return go.get_world_position(anchor), go.get_world_rotation(anchor)
+		end
+		return vec3(anchor), vmath.quat()
+	end
+
 	local function spawn_position(emitter_pos, emitter_rot, local_offset)
 		if EM.space == "parent" then
 			return local_offset + EM.offset
@@ -881,7 +1047,7 @@ function M.create(config)
 		return emitter_pos + vmath.rotate(emitter_rot, MV.target)
 	end
 
-	local function sample_direction(emitter_rot)
+	local function sample_direction(emitter_rot, local_offset)
 		local dir
 		local t = MV.type
 		if t == "angle" then
@@ -914,6 +1080,17 @@ function M.create(config)
 		elseif t == "direction" then
 			dir = normalize_direction(MV.direction[random_index(AR.rng, #MV.direction)])
 			dir = direction_in_cone(dir, MV.spread, AR.rng)
+		elseif t == "radial" or t == "inward" then
+			local offset = local_offset or ZERO
+			if vmath.length(offset) > EPSILON then
+				dir = vmath.normalize(offset)
+			elseif AR.mode == "2d" then
+				local phi = AR.rng() * 2 * pi
+				dir = v3(cos(phi), sin(phi), 0)
+			else
+				dir = random_unit_vector(AR.rng)
+			end
+			if t == "inward" then dir = -dir end
 		else
 			dir = v3(0, 1, 0)
 		end
@@ -998,8 +1175,7 @@ function M.create(config)
 	end
 
 	local function build_particle()
-		local emitter_pos = go.get_world_position()
-		local emitter_rot = go.get_world_rotation()
+		local emitter_pos, emitter_rot = anchor_transform()
 		local local_offset = sample_emitter_position(AR, AR.rng)
 		local pos = spawn_position(emitter_pos, emitter_rot, local_offset)
 
@@ -1018,6 +1194,8 @@ function M.create(config)
 		p.lifetime = P.time_in + P.time_life + P.time_out
 		p.pos = pos
 		p.start_pos = pos
+		p.emitter_pos = emitter_pos
+		p.emitter_rot = emitter_rot
 		p.velocity = ZERO
 		p.initial_velocity = ZERO
 		p.direction = v3(0, 1, 0)
@@ -1045,10 +1223,10 @@ function M.create(config)
 			if len > EPSILON then
 				dir = dir / len
 			else
-				dir = sample_direction(emitter_rot)
+				dir = sample_direction(emitter_rot, local_offset)
 			end
 		else
-			dir = sample_direction(emitter_rot)
+			dir = sample_direction(emitter_rot, local_offset)
 		end
 		local speed = (MV.type == "none") and 0 or sample_numeric(MV.speed, AR.rng)
 		p.direction = dir
@@ -1095,6 +1273,39 @@ function M.create(config)
 		return p
 	end
 
+	local function apply_modifiers(p, dt)
+		local modifiers = MV.modifiers
+		if not modifiers then
+			return
+		end
+		for i = 1, #modifiers do
+			local modifier = modifiers[i]
+			local mod_pos = modifier.position
+			if modifier.space == "local" and p.emitter_pos then
+				mod_pos = p.emitter_pos + vmath.rotate(p.emitter_rot, mod_pos)
+			end
+			local delta = p.pos - mod_pos
+			local dist = vmath.length(delta)
+			if modifier.type == "radial" then
+				if dist > EPSILON and dist <= modifier.max_distance then
+					p.velocity = p.velocity + (delta / dist) * (modifier.magnitude * dt)
+				end
+			elseif modifier.type == "vortex" then
+				if dist > EPSILON and dist <= modifier.max_distance then
+					local tangent = vmath.cross(modifier.axis, delta)
+					local len = vmath.length(tangent)
+					if len > EPSILON then
+						p.velocity = p.velocity + (tangent / len) * (modifier.magnitude * dt)
+					end
+				end
+			elseif modifier.type == "acceleration" then
+				p.velocity = p.velocity + modifier.acceleration * dt
+			elseif modifier.type == "drag" then
+				p.velocity = p.velocity * exp(-modifier.magnitude * dt)
+			end
+		end
+	end
+
 	local function update_particle(p, dt)
 		p.age = p.age + dt
 		if p.age >= p.lifetime then
@@ -1119,6 +1330,7 @@ function M.create(config)
 					p.velocity = v
 					p.speed = vmath.length(v)
 				end
+				apply_modifiers(p, dt)
 				-- A custom function defines the velocity for this frame.
 				p.pos = p.pos + p.velocity * dt
 			else
@@ -1129,6 +1341,7 @@ function M.create(config)
 					end
 					p.velocity = p.velocity + MV.acceleration * dt + MV.gravity * dt
 				end
+				apply_modifiers(p, dt)
 				-- Trapezoidal integration is exact for constant acceleration and
 				-- avoids the frame-rate dependent drift of Acid Rain's update.
 				p.pos = p.pos + (previous_velocity + p.velocity) * 0.5 * dt
@@ -1161,12 +1374,31 @@ function M.create(config)
 			phase = "out"
 		end
 
+		local curves = P.curves
+		if curves then
+			local t = clamp(p.age / p.lifetime, 0, 1)
+			if curves.alpha then alpha = clamp(sample_curve(curves.alpha, t), 0, 1) end
+			if curves.scale then scale = sample_curve(curves.scale, t) end
+			if curves.color then color = sample_curve(curves.color, t) end
+		end
+
 		if phase ~= p.phase then
 			p.phase = phase
 			play_phase_animation(p, phase)
 		end
 
-		if abs(P.spin.x) + abs(P.spin.y) + abs(P.spin.z) > EPSILON
+		if P.stretch_with_velocity then
+			local speed = vmath.length(p.velocity)
+			local add = speed * P.stretch_scale
+			if AR.mode == "2d" then
+				scale = v3(scale.x + add, scale.y, scale.z)
+			else
+				scale = v3(scale.x, scale.y, scale.z + add)
+			end
+		end
+
+		if P.billboard
+			or abs(P.spin.x) + abs(P.spin.y) + abs(P.spin.z) > EPSILON
 			or (MV.rotate_to_direction and vmath.length(p.velocity) > EPSILON) then
 			make_rotation(p, p.velocity)
 		end
@@ -1180,12 +1412,24 @@ function M.create(config)
 		AR.running = true
 		AR.paused = false
 		AR.accumulator = 0
-		AR.emit()
+		AR.rate_accumulator = 0
+		AR.elapsed = 0
+		AR.emission_active = false
+		AR.emitted_bursts = 0
+		if EM.start_delay <= 0 then
+			AR.emission_active = true
+			if not P.emit_rate then
+				AR.emit()
+			end
+		end
 	end
 
 	function AR.stop(self)
 		AR.running = false
 		AR.accumulator = 0
+		AR.rate_accumulator = 0
+		AR.elapsed = 0
+		AR.emission_active = false
 		AR.emitted_bursts = 0
 	end
 
@@ -1232,15 +1476,45 @@ function M.create(config)
 		end
 
 		if AR.running and not AR.paused then
-			AR.accumulator = AR.accumulator + dt
-			local guard = 0
-			while AR.running and AR.accumulator >= P.emit_delay and guard < 16 do
-				AR.accumulator = AR.accumulator - P.emit_delay
-				AR.emit()
-				guard = guard + 1
-			end
-			if guard >= 16 then
+			AR.elapsed = AR.elapsed + dt
+
+			if not AR.emission_active and AR.elapsed >= EM.start_delay then
+				AR.emission_active = true
 				AR.accumulator = 0
+				if not P.emit_rate then
+					AR.emit()
+				end
+			end
+
+			if AR.emission_active then
+				if P.emit_rate then
+					AR.rate_accumulator = AR.rate_accumulator + P.emit_rate * dt
+					local guard = 0
+					while AR.rate_accumulator >= 1 and guard < 64 do
+						AR.rate_accumulator = AR.rate_accumulator - 1
+						if #AR.particles < EM.max_particles then
+							build_particle()
+						end
+						guard = guard + 1
+					end
+					if guard >= 64 then
+						AR.rate_accumulator = 0
+					end
+				else
+					AR.accumulator = AR.accumulator + dt
+					local guard = 0
+					while AR.running and AR.accumulator >= P.emit_delay and guard < 16 do
+						AR.accumulator = AR.accumulator - P.emit_delay
+						AR.emit()
+						guard = guard + 1
+					end
+					if guard >= 16 then
+						AR.accumulator = 0
+					end
+				end
+				if AR.running and EM.duration and AR.elapsed >= EM.start_delay + EM.duration then
+					AR.stop()
+				end
 			end
 		end
 

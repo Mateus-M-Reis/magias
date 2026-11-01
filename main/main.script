@@ -1,8 +1,11 @@
 -- Magias example boot script.
 
+local ORDER = { "three_d", "two_d", "vfx" }
+
 local HINTS = {
 	three_d = "SPACE: switch demo    |    3D cubes: drag to orbit, wheel to zoom, P to pause",
 	two_d = "SPACE: switch demo    |    2D sprites: arrow keys move the emitter, P to pause",
+	vfx = "SPACE: switch demo    |    VFX: 1 fireball, 2 hadouken, 3 lightning, 4 shockwave, 5 dust, 0 auto",
 }
 
 local function set_hint(text)
@@ -15,7 +18,8 @@ end
 
 function init(self)
 	msg.post(".", "acquire_input_focus")
-	self.current = "three_d"
+	self.index = 1
+	self.current = ORDER[self.index]
 	self.pending = false
 	self.initial_hint = HINTS[self.current]
 	load_demo(self.current)
@@ -45,7 +49,8 @@ end
 function on_input(self, action_id, action)
 	if action_id == hash("key-space") and action.pressed and not self.pending then
 		local previous = self.current
-		self.current = (previous == "three_d") and "two_d" or "three_d"
+		self.index = self.index % #ORDER + 1
+		self.current = ORDER[self.index]
 		self.pending = true
 
 		msg.post("/main#" .. previous, "disable")

@@ -20,6 +20,13 @@ embedded_instances {
   "exclude: false\\n"
   "\"\n"
   "}\n"
+  "embedded_components {\n"
+  "  id: \"vfx\"\n"
+  "  type: \"collectionproxy\"\n"
+  "  data: \"collection: \\\"/examples/vfx/vfx.collection\\\"\\n"
+  "exclude: false\\n"
+  "\"\n"
+  "}\n"
   ""
   position {
     x: 0.0
