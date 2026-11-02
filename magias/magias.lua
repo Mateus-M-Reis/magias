@@ -806,6 +806,9 @@ local function normalize_config(config)
 			particle.emit_rate = nil
 		end
 	end
+	if particle.emit_rate and particle.emit_repeat > 0 then
+		error("magias: particle.emit_rate and particle.emit_repeat cannot be combined; use emitter.duration or stop()", 3)
+	end
 	particle.time_in = max(0, tonumber(particle.time_in) or 0)
 	particle.time_life = tonumber(particle.time_life) or 1
 	particle.time_out = max(0, tonumber(particle.time_out) or 0)
@@ -1476,7 +1479,14 @@ function M.create(config)
 		end
 
 		if AR.running and not AR.paused then
+			local previous_elapsed = AR.elapsed
 			AR.elapsed = AR.elapsed + dt
+
+			-- Only the part of this frame that falls inside the emission window
+			-- counts, so a long frame cannot emit past start_delay + duration.
+			local emission_end = EM.start_delay + (EM.duration or math.huge)
+			local active_dt = math.min(AR.elapsed, emission_end) - math.max(previous_elapsed, EM.start_delay)
+			if active_dt < 0 then active_dt = 0 end
 
 			if not AR.emission_active and AR.elapsed >= EM.start_delay then
 				AR.emission_active = true
@@ -1488,7 +1498,7 @@ function M.create(config)
 
 			if AR.emission_active then
 				if P.emit_rate then
-					AR.rate_accumulator = AR.rate_accumulator + P.emit_rate * dt
+					AR.rate_accumulator = AR.rate_accumulator + P.emit_rate * active_dt
 					local guard = 0
 					while AR.rate_accumulator >= 1 and guard < 64 do
 						AR.rate_accumulator = AR.rate_accumulator - 1
@@ -1501,7 +1511,7 @@ function M.create(config)
 						AR.rate_accumulator = 0
 					end
 				else
-					AR.accumulator = AR.accumulator + dt
+					AR.accumulator = AR.accumulator + active_dt
 					local guard = 0
 					while AR.running and AR.accumulator >= P.emit_delay and guard < 16 do
 						AR.accumulator = AR.accumulator - P.emit_delay
@@ -1512,7 +1522,7 @@ function M.create(config)
 						AR.accumulator = 0
 					end
 				end
-				if AR.running and EM.duration and AR.elapsed >= EM.start_delay + EM.duration then
+				if AR.running and EM.duration and AR.elapsed >= emission_end then
 					AR.stop()
 				end
 			end

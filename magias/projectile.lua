@@ -27,8 +27,8 @@ local function factory_config(config)
 	end
 	factory.component_id = factory.component_id or factory.sprite_id or config.component_id or config.sprite_id
 	factory.type = factory.type or config.component_type or "model"
-	assert(factory.url, "magias projectile: factory.url is required")
-	assert(factory.component_id, "magias projectile: factory.component_id is required")
+	assert(factory.url, "magias: projectile factory.url is required")
+	assert(factory.component_id, "magias: projectile factory.component_id is required")
 	return factory
 end
 
@@ -81,7 +81,10 @@ function M.create(config)
 	local factory_cfg = factory_config(config)
 	local mode = config.mode or (factory_cfg.type == "sprite" and "2d" or "3d")
 	if mode ~= "2d" and mode ~= "3d" then
-		error("magias projectile: mode must be '2d' or '3d'", 3)
+		error("magias: projectile mode must be '2d' or '3d'", 3)
+	end
+	if config.homing ~= nil and type(config.homing) ~= "table" then
+		error("magias: projectile homing must be a table ({ target = ..., turn_rate = ... })", 3)
 	end
 
 	local P = {
@@ -125,7 +128,7 @@ function M.create(config)
 	P.collision_id = config.collision_id or factory_cfg.collisionobject_id
 	P.collision_url = P.collision_id and msg.url(nil, id, P.collision_id) or nil
 	if (config.physics == true or type(config.physics) == "table") and not P.collision_url then
-		error("magias projectile: physics requires a collision object id", 3)
+		error("magias: projectile physics requires a collision object id", 3)
 	end
 	P.physics = (config.physics == true or type(config.physics) == "table") and P.collision_url ~= nil
 
@@ -199,9 +202,10 @@ function M.create(config)
 		return fx
 	end
 
-	function P:update(self, dt)
+	function P:update(dt)
+		-- Tolerate a dot call (P.update(dt)) from code that does not pass self.
 		if type(self) == "number" and dt == nil then
-			dt, self = self, P
+			dt = self
 		end
 		if not P.alive then return end
 		dt = tonumber(dt) or 0
@@ -255,7 +259,7 @@ function M.create(config)
 		if P.on_update then P.on_update(P, dt) end
 	end
 
-	function P:destroy(self, reason, info)
+	function P:destroy(reason, info)
 		if not P.alive then return end
 		P.alive = false
 		if P.trail then
@@ -271,15 +275,15 @@ function M.create(config)
 		end
 	end
 
-	function P:is_alive(self)
+	function P:is_alive()
 		return P.alive
 	end
 
-	function P:get_position(self)
+	function P:get_position()
 		return P.pos
 	end
 
-	function P:set_direction(self, direction)
+	function P:set_direction(direction)
 		P.direction = util.normalize(direction)
 		P.velocity = P.direction * P.speed
 		if P.physics and P.collision_url then
@@ -287,7 +291,7 @@ function M.create(config)
 		end
 	end
 
-	function P:set_speed(self, speed)
+	function P:set_speed(speed)
 		P.speed = tonumber(speed) or P.speed
 		P.velocity = P.direction * P.speed
 		if P.physics and P.collision_url then

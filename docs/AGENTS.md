@@ -156,9 +156,11 @@ the depth mask already off. Add the predicate if you maintain a custom renderer.
   Defold when refreshing docs.
 - **Physics event listener scope.** `physics.set_event_listener` replaces the
   events for one physics world, and every collection proxy has its own world.
-  `magias/physics_events.lua` installs its dispatcher from the script that
-  creates the projectile, so it belongs to the right world; it must not be
-  installed from a collection that does not contain the collision objects.
+  `magias/physics_events.lua` binds its dispatcher from the script that creates
+  the projectile, so it belongs to the right world; it must not be installed
+  from a collection that does not contain the collision objects. Because a
+  proxy reload creates a new world, the listener is re-bound on every
+  `register()`; do not reintroduce a process-wide "already installed" guard.
 - **Camera enumeration.** `camera.get_cameras()` returns camera URLs (an array),
   which `particle.billboard` uses when `emitter.camera` is not set.
 - **The default renderer already draws models** with depth testing in current
@@ -194,6 +196,9 @@ When adding a Defold API call, confirm its exact signature in these files first.
   bitwise operators. `math.atan2` exists in LuaJIT; the code falls back to
   `math.atan(y, x)` for newer Lua.
 - User-facing errors start with `magias:`.
+- Lua methods are colon-style: declare `function M:method(a)`, never
+  `function M:method(self, a)`. The colon already binds `self`, so a trailing
+  `self` parameter shifts every argument by one and only fails at runtime.
 - Configuration aliases are cheap; keep Acid Rain compatibility where practical.
 - Add a test in `tests/run.lua` for every behaviour change. Tests use
   `tests/mock_defold.lua`, which implements only the API surface the library

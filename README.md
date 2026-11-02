@@ -176,7 +176,7 @@ Shapes: `point`, `line`, `box`/`rectangle`/`cube`, `box_edge`/`rectangle_edge`, 
 | `emit_qty` | `1` / `2` | Particles per burst. |
 | `emit_delay` | `0.2` / `0.1` | Seconds between bursts. Emission catch-up is capped at 16 bursts per `update`. |
 | `emit_repeat` | `0` | Number of bursts; `0` = unlimited. `start()` emits the first burst immediately unless `emit_rate` or `start_delay` is set. |
-| `emit_rate` | `nil` | Particles per second, emitted continuously instead of in bursts. Overrides `emit_qty`/`emit_delay`. |
+| `emit_rate` | `nil` | Particles per second, emitted continuously instead of in bursts. Overrides `emit_qty`/`emit_delay` and cannot be combined with `emit_repeat` (rejected at `create`; use `emitter.duration` or `stop()`). |
 | `time_in`, `time_life`, `time_out` | mode-dependent | Fade/scale-in, full-alpha life, fade/scale-out. `lifetime` is an alias for `time_life`. |
 | `alpha_in`, `alpha_life`, `alpha_out` | `0`, `1`, `0` | Alpha at each phase. |
 | `scale_in`, `scale_life`, `scale_out` | mode-dependent | `vector3` scale at each phase. Numbers become uniform vectors. |
@@ -540,7 +540,7 @@ lua tests/run.lua
 luajit tests/run.lua
 ```
 
-The suite runs against a small Defold mock and covers 2D/3D movement, angles, shapes, lifetime phases, pooling, easing, animations, determinism, validation, rate emission, curves, modifiers, composite effects, projectiles/physics hits, lightning and the example scripts (66 tests).
+The suite runs against a small Defold mock and covers 2D/3D movement, angles, shapes, lifetime phases, pooling, easing, animations, determinism, validation, rate emission, curves, modifiers, composite effects, projectiles/physics hits, lightning and the example scripts (75 tests).
 
 The whole project also builds headlessly with Defold 1.14's `bob` (used during development):
 

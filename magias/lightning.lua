@@ -19,8 +19,8 @@ local function factory_config(config)
 	factory.url = factory.url or config.factory_url
 	factory.component_id = factory.component_id or config.component_id or config.sprite_id
 	factory.type = factory.type or config.component_type or "model"
-	assert(factory.url, "magias lightning: factory.url is required")
-	assert(factory.component_id, "magias lightning: factory.component_id is required")
+	assert(factory.url, "magias: lightning factory.url is required")
+	assert(factory.component_id, "magias: lightning factory.component_id is required")
 	return factory
 end
 
@@ -42,7 +42,10 @@ end
 local function basis(direction)
 	local dir = util.normalize(direction)
 	if math.abs(dir.y) > 0.99 then
-		return dir, v3(1, 0, 0), v3(0, 0, 1)
+		-- Any tangent works for a vertical bolt, but it must be perpendicular
+		-- to the direction or the jitter skews sideways for near-vertical rays.
+		local t1 = v3(1, 0, 0)
+		return dir, t1, vmath.cross(dir, t1)
 	end
 	local t1 = util.normalize(vmath.cross(dir, v3(0, 1, 0)))
 	local t2 = vmath.cross(dir, t1)
@@ -164,7 +167,7 @@ function M.create(config)
 	local factory_cfg = factory_config(config)
 	local mode = config.mode or (factory_cfg.type == "sprite" and "2d" or "3d")
 	if mode ~= "2d" and mode ~= "3d" then
-		error("magias lightning: mode must be '2d' or '3d'", 3)
+		error("magias: lightning mode must be '2d' or '3d'", 3)
 	end
 	local L = {
 		factory = factory_cfg,

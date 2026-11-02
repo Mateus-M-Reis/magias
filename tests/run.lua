@@ -469,16 +469,23 @@ end)
 test("supports rate-based emission and duration", function()
 	local e = magias.create(config({
 		emitter = { duration = 0.2 },
-		particle = { emit_rate = 20, time_life = 10 },
+		particle = { emit_rate = 20, emit_repeat = 0, time_life = 10 },
 	}))
 	e:start()
 	assert_equal(e:count(), 0)
 	e:update(0.1)
 	assert_equal(e:count(), 2)
+	-- The second frame runs past the 0.2 s window; only the part inside it counts.
 	e:update(0.15)
 	assert_false(e.running)
-	assert_equal(e:count(), 5)
+	assert_equal(e:count(), 4)
 	e:clean()
+end)
+
+test("rejects emit_rate combined with emit_repeat", function()
+	assert_error(function()
+		magias.create(config({ particle = { emit_rate = 20 } }))
+	end, "emit_rate and particle.emit_repeat cannot be combined")
 end)
 
 test("supports start delay", function()
@@ -961,6 +968,22 @@ test("creates and updates composite effects", function()
 	assert_equal(fx:count(), 0)
 end)
 
+test("adds an emitter to a running effect", function()
+	local group = fx.effect({
+		duration = 10,
+		emitters = { config({ particle = { time_life = 10 } }) },
+	})
+	group:start()
+	local before = group:count()
+	local emitter = group:add(config({ particle = { time_life = 10, emit_qty = 3 } }))
+	assert_true(emitter ~= nil, "add should return the new emitter")
+	assert_equal(#group.emitters, 2)
+	assert_equal(group:count(), before + 3, "the new emitter should start in the running group")
+	group:update() -- no argument: must not raise
+	group:clean()
+	assert_equal(group:count(), 0)
+end)
+
 test("moves a projectile, keeps tint alpha and expires it", function()
 	local p = fx.projectile({
 		factory = { url = "/f", component_id = "model", type = "model" },
@@ -995,6 +1018,70 @@ test("calls on_spawn once with the positioned projectile", function()
 	p:destroy()
 end)
 
+test("steers a projectile through set_direction and set_speed", function()
+	local p = fx.projectile({
+		factory = { url = "/f", component_id = "model", type = "model" },
+		mode = "3d",
+		position = v3(0, 0, 0),
+		direction = v3(1, 0, 0),
+		speed = 10,
+		lifetime = 5,
+	})
+	p:set_direction(v3(0, 0, -1))
+	p:set_speed(20)
+	p:update(0.5)
+	local position = p:get_position()
+	assert_near(position.x, 0, 0.00001, "set_direction must replace the travel axis")
+	assert_near(position.z, -10, 0.00001, "set_speed must apply the new speed")
+	p:destroy()
+end)
+
+test("passes the destroy reason and hit info to on_destroy", function()
+	mock.reset()
+	local reasons, infos = {}, {}
+	local p = fx.projectile({
+		factory = { url = "/f", component_id = "model", type = "model", collisionobject_id = "collisionobject" },
+		mode = "2d",
+		position = v3(0, 0, 0),
+		physics = true,
+		lifetime = 5,
+		on_hit = function() return true end,
+		on_destroy = function(_, reason, info)
+			reasons[#reasons + 1] = reason
+			infos[#infos + 1] = info
+		end,
+	})
+	mock.emit_physics_events({
+		{
+			type = hash("contact_point_event"),
+			a = { id = p.id, group = hash("projectile"), position = v3(1, 0, 0) },
+			b = { id = 7, group = hash("enemy"), position = v3(1, 0, 0) },
+		},
+	})
+	assert_equal(reasons[1], "hit")
+	assert_true(infos[1] ~= nil, "the hit info must reach on_destroy")
+	assert_equal(infos[1].other_id, 7)
+
+	local q = fx.projectile({
+		factory = { url = "/f", component_id = "model", type = "model" },
+		mode = "3d",
+		position = v3(0, 0, 0),
+		lifetime = 0.1,
+		on_destroy = function(_, reason) reasons[#reasons + 1] = reason end,
+	})
+	q:update(0.2)
+	assert_equal(reasons[2], "lifetime")
+end)
+
+test("rejects a non-table homing config", function()
+	assert_error(function()
+		fx.projectile({
+			factory = { url = "/f", component_id = "model", type = "model" },
+			homing = true,
+		})
+	end, "magias: projectile homing must be a table")
+end)
+
 test("handles physics hit events and impact effects", function()
 	mock.reset()
 	local hit
@@ -1022,6 +1109,65 @@ test("handles physics hit events and impact effects", function()
 	assert_false(p:is_alive())
 	for _ = 1, 10 do fx.update(0.1) end
 	assert_equal(require("magias.runtime").count(), 0)
+end)
+
+test("rebinds the physics listener for every world that registers", function()
+	-- Each collection proxy owns a physics world, and reloading a proxy makes a
+	-- new one, so registration must bind the listener again.
+	local installs = 0
+	local original = physics.set_event_listener
+	physics.set_event_listener = function(callback)
+		installs = installs + 1
+		original(callback)
+	end
+	local ok, err = pcall(function()
+		local factory = { url = "/f", component_id = "model", type = "model", collisionobject_id = "collisionobject" }
+		local first = fx.projectile({ factory = factory, mode = "2d", physics = true, lifetime = 5 })
+		local second = fx.projectile({ factory = factory, mode = "2d", physics = true, lifetime = 5 })
+		assert_equal(installs, 2, "every projectile registration should bind a listener")
+		first:destroy()
+		second:destroy()
+	end)
+	physics.set_event_listener = original
+	if not ok then error(err, 0) end
+end)
+
+test("does not rebind the listener from inside a hit handler", function()
+	local installs = 0
+	local original = physics.set_event_listener
+	physics.set_event_listener = function(callback)
+		installs = installs + 1
+		original(callback)
+	end
+	local ok, err = pcall(function()
+		local factory = { url = "/f", component_id = "model", type = "model", collisionobject_id = "collisionobject" }
+		local spawned, child = 0, nil
+		local p = fx.projectile({
+			factory = factory,
+			mode = "2d",
+			physics = true,
+			lifetime = 5,
+			on_hit = function()
+				spawned = spawned + 1
+				child = fx.projectile({ factory = factory, mode = "2d", physics = true, lifetime = 5 })
+				return true
+			end,
+		})
+		assert_equal(installs, 1)
+		mock.emit_physics_events({
+			{
+				type = hash("contact_point_event"),
+				a = { id = p.id, group = hash("projectile"), position = v3(1, 0, 0) },
+				b = { id = 11, group = hash("enemy"), position = v3(1, 0, 0) },
+			},
+		})
+		assert_equal(spawned, 1, "the handler should run")
+		assert_equal(installs, 1, "a hit handler must not rebind the listener mid-dispatch")
+		p:destroy()
+		if child then child:destroy() end
+	end)
+	physics.set_event_listener = original
+	if not ok then error(err, 0) end
 end)
 
 test("ignores non-matching hit groups", function()
@@ -1065,6 +1211,22 @@ test("creates, flickers and expires lightning", function()
 	L:update(0.2)
 	assert_true(L:is_finished())
 	assert_equal(L:count(), 0)
+end)
+
+test("forwards projectile options through the presets", function()
+	local spawned = 0
+	local on_spawn = function() spawned = spawned + 1 end
+
+	local fireball = fx.fireball({ position = v3(0, 0, 0), direction = v3(1, 0, 0), on_spawn = on_spawn })
+	assert_equal(spawned, 1, "fireball should forward on_spawn")
+	fireball:destroy()
+
+	local hadouken = fx.hadouken({ position = v3(0, 0, 0), direction = v3(1, 0, 0), on_spawn = on_spawn })
+	assert_equal(spawned, 2, "hadouken should forward on_spawn")
+	hadouken:destroy()
+
+	assert_true(fx.presets.hadouken_projectile({ muzzle = false }).muzzle == nil,
+		"hadouken should honour muzzle = false")
 end)
 
 test("runs the high-level effect helpers", function()

@@ -39,7 +39,7 @@ function M.create(config)
 		E.emitters[#E.emitters + 1] = attach(definitions[i], E)
 	end
 
-	function E:start(self)
+	function E:start()
 		E.running = true
 		E.paused = false
 		E.finished = false
@@ -49,27 +49,29 @@ function M.create(config)
 		end
 	end
 
-	function E:stop(self)
+	function E:stop()
 		E.running = false
 		for i = 1, #E.emitters do
 			E.emitters[i]:stop()
 		end
 	end
 
-	function E:pause(self)
+	function E:pause()
 		E.paused = true
 		for i = 1, #E.emitters do E.emitters[i]:pause() end
 	end
 
-	function E:resume(self)
+	function E:resume()
 		E.paused = false
 		for i = 1, #E.emitters do E.emitters[i]:resume() end
 	end
 
-	function E:update(self, dt)
+	function E:update(dt)
+		-- Tolerate a dot call (E.update(dt)) from code that does not pass self.
 		if type(self) == "number" and dt == nil then
-			dt, self = self, E
+			dt = self
 		end
+		dt = tonumber(dt) or 0
 		if E.running and not E.paused and E.duration then
 			E.elapsed = E.elapsed + dt
 			if E.elapsed >= E.duration then
@@ -92,7 +94,7 @@ function M.create(config)
 		end
 	end
 
-	function E:count(self)
+	function E:count()
 		local n = 0
 		for i = 1, #E.emitters do
 			n = n + E.emitters[i]:count()
@@ -100,11 +102,11 @@ function M.create(config)
 		return n
 	end
 
-	function E:is_finished(self)
+	function E:is_finished()
 		return E.finished or (not E.running and E:count() == 0)
 	end
 
-	function E:clean(self)
+	function E:clean()
 		for i = 1, #E.emitters do
 			E.emitters[i]:clean()
 		end
@@ -113,7 +115,7 @@ function M.create(config)
 		E.finished = true
 	end
 
-	function E:add(self, definition)
+	function E:add(definition)
 		local emitter = attach(definition, E)
 		E.emitters[#E.emitters + 1] = emitter
 		if E.running then emitter:start() end

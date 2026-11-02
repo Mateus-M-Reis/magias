@@ -29,7 +29,7 @@ local function factory(style, mode)
 	elseif style == "cube" then
 		return { url = base .. "cube", component_id = "model", type = "model" }
 	end
-	error("magias presets: unknown factory style '" .. tostring(style) .. "'", 3)
+	error("magias: presets unknown factory style '" .. tostring(style) .. "'", 3)
 end
 
 local function choose(opts, key, default)
@@ -327,18 +327,24 @@ function M.fireball_projectile(opts)
 		direction = opts.direction or v3(1, 0, 0),
 		speed = choose(opts, "speed", mode == "2d" and 700 or 7),
 		lifetime = choose(opts, "lifetime", 2.2),
+		gravity = opts.gravity,
+		acceleration = opts.acceleration,
 		scale = opts.scale or (mode == "2d" and v3(42, 42, 1) or v3(0.6, 0.6, 0.6)),
 		color = opts.color or (mode == "2d" and v3(1.0, 0.5, 0.1) or v3(1.0, 0.45, 0.08)),
+		face_direction = opts.face_direction,
+		tint_property = opts.tint_property,
 		physics = opts.physics,
 		collision_id = opts.collision_id,
 		hit_groups = opts.hit_groups,
 		ignore_groups = opts.ignore_groups,
 		pierce = opts.pierce,
 		hit_cooldown = opts.hit_cooldown,
+		on_spawn = opts.on_spawn,
 		on_hit = opts.on_hit,
 		on_destroy = opts.on_destroy,
 		on_update = opts.on_update,
 		homing = opts.homing,
+		impact_factory = opts.impact_factory,
 		trail = M.fire_trail({ mode = mode, factory = particles, color = opts.trail_color }),
 		impact = M.fire_impact({ mode = mode, factory = particles, color = opts.impact_color }),
 	}
@@ -361,21 +367,29 @@ function M.hadouken_projectile(opts)
 		direction = opts.direction or v3(1, 0, 0),
 		speed = choose(opts, "speed", mode == "2d" and 820 or 9),
 		lifetime = choose(opts, "lifetime", 2.4),
+		gravity = opts.gravity,
+		acceleration = opts.acceleration,
 		scale = opts.scale or (mode == "2d" and v3(58, 58, 1) or v3(0.8, 0.8, 0.8)),
 		color = opts.color or v3(0.25, 0.7, 1.0),
+		face_direction = opts.face_direction,
+		tint_property = opts.tint_property,
 		physics = opts.physics,
 		collision_id = opts.collision_id,
 		hit_groups = opts.hit_groups,
 		ignore_groups = opts.ignore_groups,
 		pierce = choose(opts, "pierce", 1),
 		hit_cooldown = opts.hit_cooldown,
+		on_spawn = opts.on_spawn,
 		on_hit = opts.on_hit,
 		on_destroy = opts.on_destroy,
 		on_update = opts.on_update,
 		homing = opts.homing,
+		impact_factory = opts.impact_factory,
 		trail = M.energy_trail({ mode = mode, factory = particles, color = opts.trail_color }),
 		impact = M.energy_impact({ mode = mode, factory = particles, color = opts.impact_color }),
-		muzzle = M.muzzle_flash({ mode = mode, factory = particles, color = opts.color }),
+		muzzle = opts.muzzle ~= false
+			and M.muzzle_flash({ mode = mode, factory = particles, color = opts.color })
+			or nil,
 	}
 end
 

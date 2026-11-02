@@ -9,8 +9,9 @@ local M = {}
 local handlers = {}
 local installed = false
 local available = false
+local dispatching = false
 
-local function dispatch(events)
+local function dispatch_events(events)
 	for i = 1, #events do
 		local event = events[i]
 		local event_type = event.type
@@ -26,16 +27,42 @@ local function dispatch(events)
 	end
 end
 
+local function dispatch(events)
+	-- A handler may spawn a projectile (split shots, on-hit summons). Rebinding
+	-- the listener while the physics step is dispatching could destroy the
+	-- callback we are running inside, so install() skips it in that case.
+	local was_dispatching = dispatching
+	dispatching = true
+	local ok, err = pcall(dispatch_events, events)
+	dispatching = was_dispatching
+	if not ok then error(err, 0) end
+end
+
+local function on_physics_event(_, events)
+	dispatch(events)
+end
+
+-- Every collection proxy owns its own physics world, and reloading a proxy
+-- creates a new one. The listener must therefore be bound from the collection
+-- that owns the collision objects every time one registers; a process-wide
+-- "already installed" flag would leave reloaded worlds without a listener.
 local function install()
-	if installed then return available end
-	if type(physics) == "table" and physics.set_event_listener then
-		physics.set_event_listener(function(_, events)
-			dispatch(events)
-		end)
-		installed = true
-		available = true
+	if type(physics) ~= "table" or not physics.set_event_listener then
+		available = false
+		return false
 	end
-	return available
+	if dispatching then
+		-- Called from a hit handler: this world's listener is already ours.
+		return true
+	end
+	physics.set_event_listener(on_physics_event)
+	installed = true
+	available = true
+	return true
+end
+
+function M.install()
+	return install()
 end
 
 function M.register(id, callback)
